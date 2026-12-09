@@ -37,7 +37,7 @@ mod tests {
 
     #[test]
     fn mascara_token_do_github() {
-        let masked = mask_secrets("token: ghp_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+        let masked = mask_secrets(&format!("token: ghp_{}", "a".repeat(36)));
         assert!(!masked.contains("ghp_"));
         assert!(masked.contains("***"));
     }
