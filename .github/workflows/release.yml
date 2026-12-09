@@ -98,6 +98,10 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
       - name: Baixar instaladores + SBOMs dos 3 SOs
         uses: actions/download-artifact@v4
         with:
@@ -109,7 +113,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          ARQUIVOS=$(find . -type f \( -name '*.deb' -o -name '*.msi' -o -name '*.dmg' -o -name '*.AppImage' -o -name 'sbom-*.spdx.json' \) | sort)
+          # O `gh release create` roda `git` por baixo — sem o checkout
+          # acima ele falha com "not a git repository".
+          ARQUIVOS=$(find . -type f \( -name '*.deb' -o -name '*.rpm' -o -name '*.msi' -o -name '*.dmg' -o -name '*.AppImage' -o -name 'sbom-*.spdx.json' \) | sort)
           echo "$ARQUIVOS"
           gh release create "$TAG" \
             --title "CI Guardião $TAG" \
