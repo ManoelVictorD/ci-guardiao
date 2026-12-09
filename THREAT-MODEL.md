@@ -79,7 +79,7 @@
 | A22 Resiliência e previsibilidade | ✅ PASSA | Erro estruturado; setup do ambiente em `scripts/setup-env.sh` (instala as deps de sistema do Tauri — testado na recuperação da VM em 09/12) |
 | A23 Permissões mínimas do CI | ✅ PASSA | `permissions:` explícitas e mínimas por job |
 | A24 Segurança de container | N/A | Sem Docker |
-| A25 SBOM + proveniência | ⏳ PENDENTE (1ª release) | Workflow `.github/workflows/release.yml` gera SBOM SPDX por SO + proveniência SLSA atestada a cada tag `v*.*.*`; o artefato só existe após a 1ª release marcada (plano: tag `v1.0.0` após o CI verde) |
+| A25 SBOM + proveniência | ✅ PASSA | Release v1.0.0 publicada (https://github.com/ManoelVictorD/ci-guardiao/releases/tag/v1.0.0) com 8 artefatos: instaladores .deb/.rpm/.AppImage/.msi/.dmg + 3 SBOMs SPDX 2.3 (ubuntu: 85 pacotes; macOS: 2; Windows: verificado o arquivo) + proveniência SLSA atestada (job `build` da release, success nos 3 SOs, run 48256076650) |
 | A26 Plano de resposta a incidente | ✅ PASSA | Em `SECURITY.md` (quem age, conter, prazo, comunicar, registrar) |
 | A27 Segurança de domínio | N/A | Sem domínio próprio neste projeto |
 | A28 Monitoramento e alerta | N/A | App desktop local, sem servidor; alertas do GitHub cobrem o repo |
