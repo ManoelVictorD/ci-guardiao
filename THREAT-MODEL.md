@@ -54,25 +54,25 @@
 
 | Item | Status | Evidência |
 |------|--------|-----------|
-| A1 Gitleaks bloqueante (histórico completo) | ⏳ PENDENTE (CI) | Job `gitleaks` no CI (a confirmar na 1ª run); secret scanning + push protection a habilitar no repo após o push |
+| A1 Gitleaks bloqueante (histórico completo) | ✅ PASSA | Job `gitleaks` success na run 48251947509 (CI verde); secret scanning + push protection habilitados e verificados via API |
 | A2 Dependências sem HIGH/CRITICAL | ✅ PASSA | `npm audit --audit-level=high` local: 0 HIGH/CRITICAL (9 moderate, aceitos — A2 cobre HIGH/CRITICAL); `cargo audit` local: exit 0, 0 vulnerabilidades que bloqueiam (3 warnings informativos transitivos sem correção disponível: `proc-macro-error` RUSTSEC-2024-0370, `glib` RUSTSEC-2024-0429, `chrono` RUSTSEC-2026-0543 — os dois últimos transitivos da árvore do Tauri); `cargo audit` + `npm audit` bloqueantes no CI |
-| A3 SAST bloqueante | ⏳ PENDENTE (CI) | Semgrep `--severity ERROR --error` + SARIF no code scanning — job no CI, execução a confirmar na 1ª run |
-| A4 Dependabot alerts + security updates | ⏳ PENDENTE | A habilitar via API após a criação do repo |
-| A5 Secret scanning + push protection | ⏳ PENDENTE | A habilitar via API após a criação do repo |
+| A3 SAST bloqueante | ✅ PASSA | Semgrep job success na run 48251947509 (0 achados ERROR; fixtures excluídos — decisão 14); SARIF no code scanning |
+| A4 Dependabot alerts + security updates | ✅ PASSA | Habilitado via API e verificado (alerts PUT 204, security updates PATCH 200; 0 alerts abertos) |
+| A5 Secret scanning + push protection | ✅ PASSA | Habilitado via API e verificado (secret_scanning=enabled, push_protection=enabled) |
 | A6 HTTPS em tudo | ✅ PASSA | `grep http://` em código/docs: nada fora localhost, `w3.org`, `schemas` e exemplos |
 | A7 Security headers | N/A | App desktop sem servidor; compensação: CSP restritiva no webview (D1) |
 | A8 Erro sem vazar informação | ✅ PASSA | Mensagens de erro genéricas + caminho do arquivo, sem stack/segredo |
 | A9 Validação de entrada | ✅ PASSA | Caminho validado (existe, é diretório); achados validados por id no estado |
 | A10 Resiliência a dado ruim | ✅ PASSA | YAML inválido vira achado; tetos de arquivo/tamanho; testes cobrem |
 | A11 Logs sem dados sensíveis | ✅ PASSA | Snippets mascarados; nenhum log de conteúdo de arquivo |
-| A12 CI verde no main | ⏳ PENDENTE (CI) | Verificar a run do CI após o primeiro push |
+| A12 CI verde no main | ✅ PASSA | Run 48251947509 (commit 6059596e): 13 jobs success, 1 skipped (dependency-review, só em PR) |
 | A13 README + SECURITY.md | ✅ PASSA | Ambos na raiz; SECURITY.md com canal de reporte |
 | A14 Dependências atualizadas, nada EOL | ✅ PASSA | Node ≥ 24.22.3 (A32); Rust 1.100.1; sem EOL |
-| A15 Branch protection no main | ⏳ PENDENTE | Ativar após o push (status checks do CI exigidos, sem PR obrigatório) |
-| A16 Dependency review em PRs | ⏳ PENDENTE (CI) | Job `dependency-review` no CI (só roda em PR) |
+| A15 Branch protection no main | ✅ PASSA | Ativada via API (HTTP 200): 13 contexts exigidos, strict: true, sem PR obrigatório, admins não forçados (decisão de design: os pushes do Manoel via API continuam) |
+| A16 Dependency review em PRs | ✅ PASSA | Job `dependency-review` success na run de PR 48252266243 (Dependabot gitleaks-action 3.0.0) |
 | A17 Actions fixadas por SHA | ✅ PASSA | Pin pelo workflow lockfile (A34): tags no YAML + commits exatos em `actions.lock` (o runner rejeita SHA + lockfile — decisão 12); sem lockfile, só o SHA vale (regra CG-001). Verificado com zizmor limpo + teste de dogfooding |
-| A18 OSSF Scorecard | ⏳ PENDENTE (CI) | Job `scorecard` no CI, execução a confirmar na 1ª run |
-| A19 SARIF + CodeQL estendido | ⏳ PENDENTE (CI) | SARIF do Semgrep/Trivy/zizmor/Scorecard enviado ao code scanning — job no CI, execução a confirmar na 1ª run |
+| A18 OSSF Scorecard | ✅ PASSA | Job `scorecard` success na run 48251947509 (resultados publicados no scorecard.dev) |
+| A19 SARIF + CodeQL estendido | ✅ PASSA | Uploads SARIF success nos jobs Semgrep/Trivy/zizmor/Scorecard na run 48251947509 (via `github/codeql-action/upload-sarif@v4`) |
 | A20 Timeout e limite de payload | ✅ PASSA | Scanner: teto de arquivos/tamanho; HTTP da API: timeout 10 s |
 | A21 Teste adversário com IA | ✅ PASSA | Vetores tentados antes do release: YAML malformado, arquivo gigante, path traversal no fix, segredo literal no snippet, interpolação em `run:` — todos bloqueados/tratados (ver `docs/architecture.md`); teste de dogfooding (`scan_self.rs`) garante que o próprio CI passa limpo |
 | A22 Resiliência e previsibilidade | ✅ PASSA | Erro estruturado; setup do ambiente em `scripts/setup-env.sh` (instala as deps de sistema do Tauri — testado na recuperação da VM em 09/12) |
@@ -87,7 +87,7 @@
 | A31 Security Advisor + teste A/B | N/A | Sem Supabase/banco |
 | A32 Runtime com patch vigente | ✅ PASSA | Node ≥ 24.22.3 pinado em `engines` + CI usa Node 24; Rust estável |
 | A33 Descompactação segura | N/A | O app não descompacta arquivos |
-| A34 Texto não confiável + lockfiles | ⏳ PENDENTE (CI) | `actions.lock` com tags + commits (verificados via API) + job de verificação no CI; zizmor limpo no CI local; a verificação do runner (`gh actions-lock --verify`) e a validação do formato tag-chave serão confirmadas na próxima run do CI (a 1ª run falhou no setup por lockfile com chaves de SHA — corrigido na mesma passada, decisão 12) |
+| A34 Texto não confiável + lockfiles | ✅ PASSA | Job `Verificar actions.lock` success na run 48251947509 (`gh actions-lock --verify`); `gh actions-lock --verify-local` limpo localmente; zizmor limpo |
 | A35 Contas de bot / GitHub Apps | N/A | Nenhum bot com escrita neste repo |
 | A36 Pacotes maliciosos (MAL-*) | ✅ PASSA | Lockfile sem as versões comprometidas listadas (verificado com `grep`); `npm ci` com lockfile; Dependabot alerts habilitados |
 | A37 Gate de RLS | N/A | Sem Supabase |
@@ -97,7 +97,7 @@
 | D2 IPC auditado | ✅ PASSA | Comandos validam argumentos; escrita só em `.github/workflows`; tetos |
 | D3 Auditoria de dependências bloqueante | ✅ PASSA | `cargo audit` + `npm audit` no CI |
 | D4 Dado local criptografado | N/A | Sem dado persistido em arquivo (só histórico no `localStorage`, sem conteúdo) |
-| D5 Instaladores | ✅ PASSA | Gerados pelo CI (job `build`); localmente verificados `.deb` + `.rpm` (build exit 0) — o `.AppImage` não é gerado nesta VM (sem FUSE para o `linuxdeploy`; limitação só do ambiente, ver `docs/architecture.md`); sem assinatura — documentado (decisão 4) |
+| D5 Instaladores | ✅ PASSA | Job `Build Tauri + instaladores` success nos 3 SOs na run 48251947509 (artefatos no CI); localmente verificados `.deb` + `.rpm` (build exit 0) — o `.AppImage` não é gerado nesta VM (sem FUSE; limitação só do ambiente, ver `docs/architecture.md`); sem assinatura — documentado (decisão 4) |
 | B1–B32 (back-end/dados) | N/A | Sem servidor, sem banco, sem conta, sem dado de usuário |
 
 ## Exceções
