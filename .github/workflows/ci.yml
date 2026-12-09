@@ -44,7 +44,7 @@ jobs:
       - name: Setup Node.js 24
         uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: '24.22.3'
           cache: npm
 
       - name: Setup Rust estável
@@ -105,7 +105,7 @@ jobs:
       - name: Setup Node.js 24
         uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: '24.22.3'
 
       - name: npm audit (sem vulnerabilidades altas/críticas)
         run: npm audit --audit-level=high
@@ -119,10 +119,26 @@ jobs:
         with:
           fetch-depth: 0 # histórico completo
           persist-credentials: false
+
+      # Gitleaks direto (binário oficial), sem a action
+      # `gitleaks/gitleaks-action`: a action exige GITHUB_TOKEN para
+      # escanear pull requests (mudança breaking — sem ele o job falha
+      # em PR com "GITHUB_TOKEN is now required to scan pull requests",
+      # foi a causa das falhas de CI nas PRs do Dependabot em 09/12) e
+      # entregar o token a uma action de terceiros é CG-011, a própria
+      # regra do Guardião (o CI deste projeto tem que passar limpo pelas
+      # próprias regras). O binário é o mesmo que a action usaria por
+      # baixo; o .tar.gz é verificado pelo SHA256 do release. Sem token,
+      # sem comentário em PR — o job falha o build se houver segredo.
+      - name: Instalar Gitleaks v8.24.3 (binário oficial, com checksum)
+        run: |
+          curl -sL -o /tmp/gitleaks.tar.gz https://github.com/gitleaks/gitleaks/releases/download/v8.24.3/gitleaks_8.24.3_linux_x64.tar.gz
+          echo "9991e0b2903da4c8f6122b5c3186448b927a5da4deef1fe45271c3793f4ee29c  /tmp/gitleaks.tar.gz" | sha256sum -c -
+          tar --no-same-owner -xzf /tmp/gitleaks.tar.gz -C /tmp
+          /tmp/gitleaks version
+
       - name: Gitleaks detect (todo o histórico)
-        uses: gitleaks/gitleaks-action@v2
-        with:
-          args: detect --source . --log-opts=--all --config .gitleaks.toml --verbose --exit-code 1
+        run: /tmp/gitleaks detect --source . --log-opts=--all --config .gitleaks.toml --verbose --exit-code 1
 
   trivy:
     name: Trivy (arquivos + lockfiles)
@@ -180,6 +196,37 @@ jobs:
         uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: semgrep.sarif
+
+  codeql:
+    name: CodeQL (SAST estendido)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      # CodeQL com a suíte security-extended (A19): o Semgrep já existe
+      # com upload SARIF, mas o Scorecard não o detectava como ferramenta
+      # SAST (SASTID = 0 — ele só reconhece o CodeQL) e o upload-sarif
+      # sozinho não é análise. O CodeQL analisa o front-end TS/JS.
+      - name: Inicializar CodeQL (security-extended)
+        uses: github/codeql-action/init@v4
+        with:
+          languages: javascript-typescript
+          queries: security-extended
+
+      - name: Autobuild
+        uses: github/codeql-action/autobuild@v4
+
+      - name: Analisar com CodeQL
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:javascript-typescript"
 
   zizmor:
     name: zizmor (auditoria dos workflows)
@@ -247,7 +294,7 @@ jobs:
           persist-credentials: false
 
       - name: Dependency review (HIGH/CRITICAL bloqueiam)
-        uses: actions/dependency-review-action@v4
+        uses: actions/dependency-review-action@v5
         with:
           fail-on-severity: high
 
@@ -267,7 +314,7 @@ jobs:
           persist-credentials: false
 
       - name: Scorecard
-        uses: ossf/scorecard-action@v2.4.2
+        uses: ossf/scorecard-action@v2.6.0
         with:
           results_file: scorecard.sarif
           results_format: sarif
@@ -301,7 +348,7 @@ jobs:
       - name: Setup Node.js 24
         uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: '24.22.3'
           cache: npm
 
       - name: Setup Rust estável

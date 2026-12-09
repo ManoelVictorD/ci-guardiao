@@ -47,7 +47,7 @@ jobs:
       - name: Setup Node.js 24
         uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: '24.22.3'
           # Cache DESLIGADO de propósito: este job publica artefatos e um
           # cache envenenado por uma run anterior poderia contaminar a
           # release (zizmor: cache-poisoning). Build de release é raro;

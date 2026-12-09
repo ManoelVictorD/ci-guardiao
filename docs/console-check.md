@@ -2,6 +2,9 @@
 
 Data: 2026-12-09 · Verificado por: Pôti (builder) · Build verificado: `dist/` (Vite, produção)
 
+Re-verificado em 09/12/2026 após o bump de dependências da auditoria dupla
+(vitest 5.1.2, typescript-eslint 8.75.0, tauri 2.13.0): mesmo resultado, 0 mensagens.
+
 ## Resultado
 
 **0 mensagens de console — PASS.**
