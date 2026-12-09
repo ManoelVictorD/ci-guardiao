@@ -5,8 +5,9 @@
 # o job `release` publica tudo na release do GitHub (A25).
 #
 # Regras aplicadas (o Guardião audita a si mesmo — ver
-# `src-tauri/tests/scan_self.rs`): actions fixadas por SHA (A17),
-# `permissions:` mínimas por job, `persist-credentials: false` em todo
+# `src-tauri/tests/scan_self.rs`): pin pelo workflow lockfile (A34 — tags
+# no YAML + commit exato em `actions.lock`; SHA + lockfile é rejeitado
+# pelo runner), `permissions:` mínimas por job, `persist-credentials: false` em todo
 # checkout, nenhum contexto não confiável em `run:` (o nome da tag chega
 # por `env:`), todo job com `timeout-minutes`.
 name: Release
@@ -33,7 +34,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
 
@@ -44,7 +45,7 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
 
       - name: Setup Node.js 24
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        uses: actions/setup-node@v4
         with:
           node-version: 24
           # Cache DESLIGADO de propósito: este job publica artefatos e um
@@ -54,7 +55,7 @@ jobs:
           package-manager-cache: false
 
       - name: Setup Rust estável
-        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        uses: dtolnay/rust-toolchain@stable
 
       # Sem Swatinem/rust-cache de propósito (mesmo motivo do cache npm
       # acima): a release é construída do zero, sem cache de runner.
@@ -66,7 +67,7 @@ jobs:
         run: npm run tauri -- build
 
       - name: SBOM (SPDX) dos artefatos do build
-        uses: anchore/sbom-action@cbc38865ddc58538a945a03d89c790e960422bf2 # v0.24.4
+        uses: anchore/sbom-action@v0.24.4
         with:
           path: src-tauri/target/release/bundle
           format: spdx-json
@@ -76,12 +77,12 @@ jobs:
           upload-artifact: false
 
       - name: Atestar proveniência dos instaladores (SLSA)
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        uses: actions/attest-build-provenance@v4.2.2
         with:
           subject-path: "src-tauri/target/release/bundle/**/*"
 
       - name: Upload dos instaladores + SBOM
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@v4
         with:
           name: release-${{ matrix.os }}
           path: |
@@ -98,7 +99,7 @@ jobs:
       contents: write
     steps:
       - name: Baixar instaladores + SBOMs dos 3 SOs
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        uses: actions/download-artifact@v4
         with:
           pattern: release-*
           merge-multiple: true

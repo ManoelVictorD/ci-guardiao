@@ -26,13 +26,13 @@ O CI Guardião aponta a pasta de um repositório, varre `.github/workflows`, lis
 | Regra | Achado | Severidade | Correção |
 |-------|--------|------------|----------|
 | CG-000 | YAML inválido | Alta | — |
-| CG-001 | Action sem pin de SHA | Crítica | ✅ fixa o SHA |
+| CG-001 | Action sem pin de SHA nem cobertura no lockfile | Crítica | ✅ fixa o SHA (ou regenera o lockfile, se houver) |
 | CG-002 | `pull_request_target` com token de escrita | Crítica | ✅ troca por `pull_request` |
 | CG-003 | Permissões excessivas (`write-all` etc.) | Alta | ✅ reduz para `contents: read` |
 | CG-004 | Contexto não confiável interpolado em `run:` | Crítica | ✅ move para `env:` |
 | CG-005 | Segredo interpolado direto em `run:` | Crítica | ✅ move para `env:` |
 | CG-006 | Download/exfiltração para endpoint externo | Alta | — (decisão humana) |
-| CG-007 | Action com histórico de comprometimento (mar/2025) | Alta | ✅ fixa SHA seguro |
+| CG-007 | Action com histórico de comprometimento (mar/2025) | Alta | ✅ fixa SHA seguro (ou orienta trocar a tag, com lockfile) |
 | CG-008 | Sem `actions.lock` | Média | ✅ roda `gh actions-lock` |
 | CG-009 | Sem `permissions:` declaradas | Média | ✅ insere `contents: read` |
 | CG-010 | Job sem `timeout-minutes` | Média | ✅ insere `timeout-minutes: 30` |
@@ -70,7 +70,7 @@ Sem repositório à mão? Clique em **Carregar exemplo vulnerável** — dois wo
 # Front-end (Vitest) — 9 testes
 npm test
 
-# Núcleo Rust — 39 testes (32 unitários + 5 de integração + 2 de dogfooding)
+# Núcleo Rust — 43 testes (36 unitários + 5 de integração + 2 de dogfooding)
 cargo test --manifest-path src-tauri/Cargo.toml
 
 # Lint + tipos + formatação
@@ -83,7 +83,7 @@ Os testes de integração geram os fixtures em tempo de execução num diretóri
 
 ## Segurança
 
-- CI com Gitleaks (histórico completo), `npm audit` + `cargo audit` (bloqueantes em HIGH/CRITICAL), Semgrep (SAST, ERROR bloqueia, SARIF no code scanning), Trivy, zizmor (auditoria dos próprios workflows) e verificação do `actions.lock` — todos bloqueantes, actions fixadas por SHA, permissões mínimas. O workflow de release (tag `v*.*.*`) publica os instaladores com SBOM (SPDX) por SO e proveniência SLSA atestada.
+- CI com Gitleaks (histórico completo), `npm audit` + `cargo audit` (bloqueantes em HIGH/CRITICAL), Semgrep (SAST, ERROR bloqueia, SARIF no code scanning), Trivy, zizmor (auditoria dos próprios workflows) e verificação do `actions.lock` — todos bloqueantes, pin pelo workflow lockfile (tags + commits travados), permissões mínimas. O workflow de release (tag `v*.*.*`) publica os instaladores com SBOM (SPDX) por SO e proveniência SLSA atestada.
 - Dependabot alerts + security updates, secret scanning + push protection habilitados no repositório (após a criação — ver `THREAT-MODEL.md`).
 - Modelo de ameaças: [`THREAT-MODEL.md`](THREAT-MODEL.md). Arquitetura: [`docs/architecture.md`](docs/architecture.md).
 - Para reportar uma vulnerabilidade, ver [`SECURITY.md`](SECURITY.md).

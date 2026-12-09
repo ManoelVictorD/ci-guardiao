@@ -1,0 +1,15 @@
+# Configuração do zizmor para este repositório.
+#
+# Política de pin: as actions usam tags e o commit exato vive em
+# `.github/workflows/actions.lock`, verificado pelo job `actions-lock`
+# do CI (`gh actions-lock --verify`). O `unpinned-uses` do zizmor ainda
+# não suprime tags cobertas pelo lockfile (testado com zizmor 1.33.1:
+# uma tag com entrada válida no lockfile continua sendo sinalizada),
+# então a política aqui é `ref-pin` (qualquer referência vale) — a
+# obrigação do pin é do lockfile, não do zizmor. Se o zizmor passar a
+# entender lockfiles, esta política pode voltar para o padrão.
+rules:
+  unpinned-uses:
+    config:
+      policies:
+        "*": ref-pin

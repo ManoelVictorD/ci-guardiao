@@ -1,7 +1,10 @@
 # CI do ci-guardiao — lint + testes + build nos 3 SOs + segurança.
 #
 # Regras aplicadas neste arquivo (o Guardião audita a si mesmo):
-# - todas as actions fixadas por SHA (A17) — nunca por tag;
+# - pin pelo workflow lockfile (A34): tags no YAML + commit exato em
+#   `.github/workflows/actions.lock` — um `uses:` com SHA + lockfile é
+#   REJEITADO pelo runner ("invalid lockfile pin", visto na run
+#   48244798772); sem lockfile, só o SHA vale (regra CG-001 do Guardião);
 # - `permissions:` mínimas por job (A23);
 # - `persist-credentials: false` em todo checkout (A34 — o token não
 #   precisa persistir no runner; o zizmor sinaliza o contrário);
@@ -28,7 +31,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
 
@@ -39,18 +42,18 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
 
       - name: Setup Node.js 24
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
 
       - name: Setup Rust estável
-        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
 
       - name: Cache do Cargo
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
 
@@ -83,12 +86,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
 
       - name: Setup Rust estável
-        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        uses: dtolnay/rust-toolchain@stable
 
       - name: Instalar cargo-audit (RustSec)
         run: cargo install cargo-audit --locked
@@ -100,7 +103,7 @@ jobs:
         run: cargo audit
 
       - name: Setup Node.js 24
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        uses: actions/setup-node@v4
         with:
           node-version: 24
 
@@ -112,12 +115,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0 # histórico completo
           persist-credentials: false
       - name: Gitleaks detect (todo o histórico)
-        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
+        uses: gitleaks/gitleaks-action@v2
         with:
           args: detect --source . --log-opts=--all --config .gitleaks.toml --verbose --exit-code 1
 
@@ -129,12 +132,12 @@ jobs:
       contents: read
       security-events: write
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
 
       - name: Trivy fs scan (CRITICAL/HIGH bloqueiam)
-        uses: aquasecurity/trivy-action@b6643a29fecd7f34b3597bc6acb0a98b03d33ff8 # v0.33.1
+        uses: aquasecurity/trivy-action@v0.33.1
         with:
           scan-type: fs
           scan-ref: .
@@ -145,7 +148,7 @@ jobs:
 
       - name: Enviar SARIF do Trivy
         if: always()
-        uses: github/codeql-action@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        uses: github/codeql-action@v4
         with:
           sarif_file: trivy.sarif
 
@@ -157,7 +160,7 @@ jobs:
       contents: read
       security-events: write
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
 
@@ -169,7 +172,7 @@ jobs:
 
       - name: Enviar SARIF do Semgrep
         if: always()
-        uses: github/codeql-action@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        uses: github/codeql-action@v4
         with:
           sarif_file: semgrep.sarif
 
@@ -181,7 +184,7 @@ jobs:
       contents: read
       security-events: write
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
 
@@ -193,15 +196,19 @@ jobs:
           /tmp/zizmor --version
 
       - name: zizmor — auditoria (média ou acima bloqueia)
-        run: /tmp/zizmor --format plain --min-severity medium .github/workflows/
+        # Audita a raiz do repo (não só `.github/workflows/`): o
+        # `dependabot.yml` também é auditado (ex.: `dependabot-cooldown`).
+        # O `zizmor.yml` na raiz define a política de pin (ref-pin: o pin
+        # é o lockfile, verificado pelo job `actions-lock`).
+        run: /tmp/zizmor --format plain --min-severity medium .
 
       - name: zizmor — SARIF para o code scanning
         if: always()
-        run: /tmp/zizmor --format sarif .github/workflows/ > zizmor.sarif
+        run: /tmp/zizmor --format sarif . > zizmor.sarif
 
       - name: Enviar SARIF do zizmor
         if: always()
-        uses: github/codeql-action@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        uses: github/codeql-action@v4
         with:
           sarif_file: zizmor.sarif
 
@@ -210,7 +217,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
 
@@ -230,12 +237,12 @@ jobs:
       contents: read
       pull-requests: write
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
 
       - name: Dependency review (HIGH/CRITICAL bloqueiam)
-        uses: actions/dependency-review-action@2031cfc080254a8a887f58cffee85186f0e49e48 # v4
+        uses: actions/dependency-review-action@v4
         with:
           fail-on-severity: high
 
@@ -250,19 +257,19 @@ jobs:
       id-token: write
       actions: read
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
 
       - name: Scorecard
-        uses: ossf/scorecard-action@05b42c624433fc40578a4040d5cf5e36ddca8cde # v2.4.2
+        uses: ossf/scorecard-action@v2.4.2
         with:
           results_file: scorecard.sarif
           results_format: sarif
           publish_results: true
 
       - name: Enviar SARIF do Scorecard
-        uses: github/codeql-action@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        uses: github/codeql-action@v4
         with:
           sarif_file: scorecard.sarif
 
@@ -276,7 +283,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
 
@@ -287,16 +294,16 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
 
       - name: Setup Node.js 24
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
 
       - name: Setup Rust estável
-        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        uses: dtolnay/rust-toolchain@stable
 
       - name: Cache do Cargo
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
 
@@ -307,7 +314,7 @@ jobs:
         run: npm run tauri -- build
 
       - name: Upload dos instaladores
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@v4
         with:
           name: instaladores-${{ matrix.os }}
           path: src-tauri/target/release/bundle/

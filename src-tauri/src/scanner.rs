@@ -18,12 +18,72 @@ use crate::rules::{rule, Rule};
 use crate::types::Finding;
 use regex::Regex;
 use serde_norway::Value;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 pub const MAX_WORKFLOW_FILES: usize = 200;
 pub const MAX_WORKFLOW_BYTES: u64 = 1_048_576; // 1 MB por arquivo
+
+/// Entradas do `.github/workflows/actions.lock` (workflow lockfile do
+/// GitHub, GA em 28/out/2026): `dono/repo@ref` → commit travado.
+///
+/// Por que isso existe: o runner do GitHub REJEITA `uses:` com SHA quando
+/// há lockfile no repositório ("invalid lockfile pin") — o mecanismo
+/// oficial é tag no YAML + commit exato no lockfile. Uma action por tag
+/// COBERTA pelo lockfile é tão travada quanto um SHA fixo, e o CG-001 e
+/// o CG-007 tratam os dois casos como pin válido. Sem lockfile, só o SHA
+/// vale — e o CG-008 cobra a criação do lockfile.
+#[derive(Default, Clone)]
+pub struct ActionsLock {
+    /// `dono/repo@ref` → commit (`sha1-<40hex>` como está no arquivo).
+    pub pins: HashMap<String, String>,
+}
+
+impl ActionsLock {
+    /// Lê o lockfile de um repositório. Lockfile ausente ou inválido =
+    /// vazio (o CG-008 sinaliza a ausência; um lockfile quebrado não
+    /// pode ser usado como prova de pin — fail-closed).
+    pub fn load(repo: &Path) -> Self {
+        let path = repo.join(".github").join("workflows").join("actions.lock");
+        let Ok(raw) = std::fs::read_to_string(&path) else {
+            return Self::default();
+        };
+        Self::from_yaml(&raw)
+    }
+
+    /// Parse do conteúdo do lockfile (útil nos testes).
+    pub fn from_yaml(raw: &str) -> Self {
+        let mut pins = HashMap::new();
+        let Ok(Value::Mapping(root)) = serde_norway::from_str::<Value>(raw) else {
+            return Self::default();
+        };
+        let Some(Value::Mapping(deps)) = root.get(Value::String("dependencies".to_string())) else {
+            return Self::default();
+        };
+        for (key, val) in deps {
+            if let (Value::String(name), Value::Mapping(entry)) = (key, val) {
+                if let Some(Value::String(commit)) = entry.get(Value::String("commit".to_string()))
+                {
+                    pins.insert(name.clone(), commit.clone());
+                }
+            }
+        }
+        Self { pins }
+    }
+
+    /// A referência exata (`dono/repo@ref`) está travada no lockfile?
+    pub fn is_locked(&self, uses: &str) -> bool {
+        self.pins.contains_key(uses)
+    }
+
+    /// Commit travado para a referência (sem o prefixo `sha1-`).
+    pub fn locked_commit(&self, uses: &str) -> Option<String> {
+        self.pins
+            .get(uses)
+            .map(|c| c.strip_prefix("sha1-").unwrap_or(c).to_string())
+    }
+}
 
 /// Contextos de interpolação NÃO confiáveis em `run:` — valores que vêm
 /// de quem abriu issue/PR/comentário ou do nome de branch (controlável
@@ -235,7 +295,16 @@ fn top_permissions(yaml: &Value) -> Option<&serde_norway::Mapping> {
 }
 
 /// Audita um arquivo de workflow e devolve os achados.
+/// Audita um workflow sem lockfile (compatibilidade: testes e chamadas
+/// diretas). Sem lockfile, só o SHA fixo conta como pin (CG-001/CG-007).
 pub fn audit_workflow(wf: &WorkflowFile) -> Vec<Finding> {
+    audit_workflow_with_lock(wf, &ActionsLock::default())
+}
+
+/// Audita um workflow levando o `actions.lock` em conta: uma referência
+/// por tag coberta pelo lockfile é um pin válido (o runner executa o
+/// commit travado, mesmo que a tag se mova depois).
+pub fn audit_workflow_with_lock(wf: &WorkflowFile, lock: &ActionsLock) -> Vec<Finding> {
     let mut findings = vec![];
     let Some(yaml) = &wf.yaml else {
         findings.push(make_finding(
@@ -332,12 +401,15 @@ pub fn audit_workflow(wf: &WorkflowFile) -> Vec<Finding> {
                     if seen_uses.insert(key.clone()) {
                         let line = wf.find_line(&format!("uses: {uses}"));
                         let snippet = wf.line_text(line.max(1));
-                        // CG-001 — sem pin de SHA.
-                        let pinned = USES_RE.is_match(uses);
+                        // CG-001 — sem pin de SHA e sem cobertura no lockfile.
+                        // Tag coberta pelo lockfile é pin válido: o runner
+                        // executa o commit travado, não o que a tag aponta.
+                        let pinned = USES_RE.is_match(uses) || lock.is_locked(uses);
                         if !pinned {
                             findings.push(make_finding("CG-001", &wf.rel_path, line, &snippet));
                         }
-                        // CG-007 — action com histórico de comprometimento sem SHA.
+                        // CG-007 — action com histórico de comprometimento sem SHA
+                        // e sem cobertura no lockfile.
                         if let Some((action, _)) = uses.split_once('@') {
                             if crate::known::compromised(action).is_some() && !pinned {
                                 findings.push(make_finding("CG-007", &wf.rel_path, line, &snippet));
@@ -540,10 +612,12 @@ pub fn audit_repo(repo: &Path) -> Result<(Vec<Finding>, Vec<String>), String> {
     }
     let mut findings = vec![];
     let mut scanned = vec![];
+    // O lockfile vale para todos os workflows do repo: carrega uma vez.
+    let lock = ActionsLock::load(repo);
     for path in &files {
         let wf = load_workflow(repo, path)?;
         scanned.push(wf.rel_path.clone());
-        findings.extend(audit_workflow(&wf));
+        findings.extend(audit_workflow_with_lock(&wf, &lock));
     }
     // CG-008 — sem actions.lock (só quando há workflows para travar).
     if !files.is_empty() {
@@ -609,6 +683,32 @@ jobs:
         let wf = wf_from("name: CI\non: [push]\npermissions:\n  contents: read\njobs:\n  t:\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps:\n      - uses: actions/checkout@v5\n");
         let findings = audit_workflow(&wf);
         assert!(has_rule(&findings, "CG-001"));
+    }
+
+    #[test]
+    fn tag_coberta_pelo_lockfile_nao_e_achado() {
+        // Tag + lockfile é pin válido: o runner executa o commit travado.
+        // Foi assim que o bug real apareceu — o runner REJEITA `uses:` com
+        // SHA quando há lockfile ("invalid lockfile pin"), então o
+        // mecanismo certo é tag no YAML + commit no lockfile.
+        let lock = ActionsLock::from_yaml(
+            "version: 'v0.0.3'\nworkflows:\n    '.github/workflows/ci.yml':\n        - 'actions/checkout@v5'\ndependencies:\n    'actions/checkout@v5':\n        ref: 'v5'\n        commit: 'sha1-fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09'\n        owner_id: 44036562\n        repo_id: 197814629\n",
+        );
+        assert!(lock.is_locked("actions/checkout@v5"));
+        assert_eq!(
+            lock.locked_commit("actions/checkout@v5").as_deref(),
+            Some("fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09")
+        );
+        let wf = wf_from("name: CI\non: [push]\npermissions:\n  contents: read\njobs:\n  t:\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps:\n      - uses: actions/checkout@v5\n");
+        let findings = audit_workflow_with_lock(&wf, &lock);
+        assert!(!has_rule(&findings, "CG-001"));
+        // Outra tag, sem cobertura no lockfile, continua sendo achado.
+        let wf2 = wf_from("name: CI\non: [push]\npermissions:\n  contents: read\njobs:\n  t:\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps:\n      - uses: actions/setup-node@v4\n");
+        let findings2 = audit_workflow_with_lock(&wf2, &lock);
+        assert!(has_rule(&findings2, "CG-001"));
+        // Lockfile quebrado não prova nada (fail-closed).
+        let broken = ActionsLock::from_yaml("isto: [não é um lockfile válido");
+        assert!(!broken.is_locked("actions/checkout@v5"));
     }
 
     #[test]
@@ -682,6 +782,19 @@ jobs:
         let findings = audit_workflow(&wf_from(raw));
         assert!(has_rule(&findings, "CG-001"));
         assert!(has_rule(&findings, "CG-007"));
+    }
+
+    #[test]
+    fn action_comprometida_coberta_pelo_lockfile_nao_e_achado() {
+        // Commit travado no lockfile = código determinístico; o risco do
+        // CG-007 ("sem garantia de qual código vai rodar") não se aplica.
+        let lock = ActionsLock::from_yaml(
+            "version: 'v0.0.3'\ndependencies:\n    'tj-actions/changed-files@v46':\n        ref: 'v46'\n        commit: 'sha1-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'\n        owner_id: 1\n        repo_id: 2\n",
+        );
+        let raw = "name: CI\non: [push]\npermissions:\n  contents: read\njobs:\n  t:\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps:\n      - uses: tj-actions/changed-files@v46\n";
+        let findings = audit_workflow_with_lock(&wf_from(raw), &lock);
+        assert!(!has_rule(&findings, "CG-001"));
+        assert!(!has_rule(&findings, "CG-007"));
     }
 
     #[test]

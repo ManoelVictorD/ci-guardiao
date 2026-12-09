@@ -44,13 +44,13 @@ e corrige em 1 clique o que tem correção automática segura.
 | Regra | Severidade | OWASP 2025 | Detecta como |
 |-------|------------|------------|--------------|
 | CG-000 | Alta | A02 | `serde_norway` falha ao parsear |
-| CG-001 | Crítica | A03 | `uses:` sem SHA de 40 hex |
+| CG-001 | Crítica | A03 | `uses:` sem SHA de 40 hex E sem cobertura no `actions.lock` |
 | CG-002 | Crítica | A01 | gatilho `pull_request_target` |
 | CG-003 | Alta | A01 | `permissions: write-all` ou escrita no topo |
 | CG-004 | Crítica | A05 | `${{ github.event.* / head_ref / ref_name }}` em `run:` |
 | CG-005 | Crítica | A04 | `${{ secrets.* }}` em `run:` |
 | CG-006 | Alta | A08 | `curl`/`wget` para host fora da allowlist |
-| CG-007 | Alta | A03 | action da lista de comprometidas sem SHA |
+| CG-007 | Alta | A03 | action da lista de comprometidas sem SHA e sem cobertura no lockfile |
 | CG-008 | Média | A03 | `.github/workflows/actions.lock` ausente |
 | CG-009 | Média | A01 | sem `permissions:` no topo |
 | CG-010 | Média | A02 | job sem `timeout-minutes` |
@@ -61,6 +61,38 @@ e corrige em 1 clique o que tem correção automática segura.
 
 **Nota:** 100 − (25 por Crítica, 12 por Alta, 6 por Média, 3 por Baixa),
 com piso em 0. Conceito: A ≥ 90, B ≥ 75, C ≥ 60, D ≥ 40, F < 40.
+
+## Pin: SHA ou lockfile (CG-001/CG-007) — lição da primeira run do CI
+
+O pin de uma action tem duas formas válidas, e o Guardião aceita as duas:
+
+- **SHA fixo no `uses:`** (`actions/checkout@fbc6f39…`) — vale quando o
+  repositório NÃO tem `actions.lock`.
+- **Tag no `uses:` + commit travado no `actions.lock`** — vale quando o
+  repositório TEM lockfile. O runner executa o commit travado, mesmo que
+  a tag se mova depois.
+
+As duas formas NÃO se misturam: um `uses:` com SHA num repositório com
+lockfile é rejeitado pelo runner no "Set up job" (`Unable to resolve
+action …: invalid lockfile pin`). Foi o que aconteceu na primeira run do
+CI deste projeto (run 48244798772 — todos os jobs falharam no setup):
+o lockfile tinha sido escrito à mão com chaves de SHA. A correção foi
+trocar os workflows para tags e as chaves do lockfile para tags, e o
+scanner e o corretor foram atualizados na mesma passada para entender o
+lockfile (CG-001/CG-007 só disparam sem SHA E sem cobertura no
+lockfile; com lockfile, a correção do CG-001 regenera o lockfile em vez
+de fixar SHA).
+
+**zizmor e o lockfile:** o zizmor 1.33.1 ainda sinaliza tags cobertas
+pelo lockfile como `unpinned-uses` (testado com um lockfile no formato
+documentado — o suporte a lockfile é experimental). Por isso o repo tem
+`zizmor.yml` com a política `unpinned-uses: "*": ref-pin` (qualquer
+referência vale) e a obrigação do pin fica com o lockfile, verificado
+pelo job `actions-lock` (`gh actions-lock --verify`). O job do zizmor
+no CI audita a raiz do repo (`.`) para cobrir também o `dependabot.yml`
+(ex.: `dependabot-cooldown`: cada entrada do Dependabot tem
+`cooldown: default-days: 7`, para uma versão recém-lançada ter 7 dias
+para provar que não foi revogada antes de virar PR).
 
 ## O corretor (fixer.rs)
 

@@ -83,7 +83,35 @@ fn indent_of(line: &str) -> String {
     line.chars().take_while(|c| *c == ' ').collect()
 }
 
+/// Existe `actions.lock` no repositório? Se existir, o pin de SHA NÃO
+/// pode ser aplicado: o runner REJEITA `uses:` com SHA quando há
+/// lockfile ("invalid lockfile pin") — o mecanismo certo é tag no YAML +
+/// commit no lockfile (ver `scanner::ActionsLock`).
+fn lockfile_exists(repo: &Path) -> bool {
+    repo.join(".github")
+        .join("workflows")
+        .join("actions.lock")
+        .exists()
+}
+
 fn fix_pin_sha(repo: &Path, finding: &Finding) -> Result<String, String> {
+    // Com lockfile, a correção certa é REGENERAR o lockfile (que trava o
+    // commit da tag), nunca reescrever o `uses:` com SHA — SHA + lockfile
+    // é rejeitado pelo runner. Exceção: action comprometida (CG-007),
+    // que nunca pode ser travada pela tag atual sem conferir a versão.
+    if lockfile_exists(repo) && finding.rule_id == "CG-001" {
+        return fix_actions_lock(repo, finding).map(|m| {
+            format!(
+                "{m} A tag continua no workflow — o commit travado agora está no lockfile, que é o pin válido com lockfile."
+            )
+        });
+    }
+    if lockfile_exists(repo) && finding.rule_id == "CG-007" {
+        return Err(
+            "o repositório usa `actions.lock`: troque a tag por uma versão posterior ao incidente de mar/2025 (conferindo o changelog oficial) e regenere o lockfile com `gh actions-lock` — fixar SHA direto quebraria a verificação do lockfile."
+                .to_string(),
+        );
+    }
     let path = workflow_path(repo, &finding.file)?;
     let mut lines = read_lines(&path)?;
     let idx = finding.line.saturating_sub(1);
@@ -478,6 +506,69 @@ mod tests {
         assert!(out.applied, "correção falhou: {}", out.message);
         let after = fs::read_to_string(&path).unwrap();
         assert!(after.contains("actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5"));
+    }
+
+    #[test]
+    fn com_lockfile_a_correcao_do_cg001_nao_fixa_sha() {
+        // SHA + lockfile é rejeitado pelo runner ("invalid lockfile
+        // pin") — com lockfile, a correção do CG-001 regenera o lockfile
+        // em vez de reescrever o `uses:`. O arquivo NÃO pode sair com SHA.
+        let raw = "name: CI\non: [push]\npermissions:\n  contents: read\njobs:\n  t:\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps:\n      - uses: actions/checkout@v5\n";
+        let (dir, path) = repo_with(raw);
+        fs::write(
+            dir.path()
+                .join(".github")
+                .join("workflows")
+                .join("actions.lock"),
+            "version: 'v0.0.3'\nworkflows: {}\ndependencies: {}\n",
+        )
+        .unwrap();
+        let f = findings_of(raw)
+            .into_iter()
+            .find(|f| f.rule_id == "CG-001")
+            .unwrap();
+        let out = apply_fix(dir.path(), &f);
+        let after = fs::read_to_string(&path).unwrap();
+        assert!(
+            after.contains("actions/checkout@v5"),
+            "o uses: não pode virar SHA com lockfile presente (o runner rejeitaria)"
+        );
+        // Se a regeneração funcionou (gh autenticado), a mensagem diz que
+        // o pin válido está no lockfile; se falhou (sem auth no teste),
+        // o arquivo ao menos ficou intacto.
+        if out.applied {
+            assert!(out.message.contains("lockfile"));
+        }
+    }
+
+    #[test]
+    fn com_lockfile_a_correcao_do_cg007_recusa_fixar_sha() {
+        // Action comprometida + lockfile: travar a tag atual seria travar
+        // uma versão possivelmente comprometida, e SHA quebraria o
+        // lockfile — a correção recusa e orienta trocar a versão.
+        let raw = "name: CI\non: [push]\npermissions:\n  contents: read\njobs:\n  t:\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps:\n      - uses: tj-actions/changed-files@v46\n";
+        let (dir, path) = repo_with(raw);
+        fs::write(
+            dir.path()
+                .join(".github")
+                .join("workflows")
+                .join("actions.lock"),
+            "version: 'v0.0.3'\nworkflows: {}\ndependencies: {}\n",
+        )
+        .unwrap();
+        let f = findings_of(raw)
+            .into_iter()
+            .find(|f| f.rule_id == "CG-007")
+            .unwrap();
+        let out = apply_fix(dir.path(), &f);
+        assert!(
+            !out.applied,
+            "CG-007 com lockfile não pode ser 'corrigido' com SHA"
+        );
+        assert!(out.message.contains("actions.lock"));
+        assert!(fs::read_to_string(&path)
+            .unwrap()
+            .contains("tj-actions/changed-files@v46"));
     }
 
     #[test]

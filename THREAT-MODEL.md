@@ -45,6 +45,8 @@
 9. **CG-011 também cobre `env:`** — passar o token como variável de ambiente do passo entrega o token à action do mesmo jeito que `with:`; o scanner passou a sinalizar os dois casos (teste `detecta_token_entregue_via_env_a_action_de_terceiros`). Um passo `run:` com o mesmo `env:` não dispara: ali o token fica com o shell do próprio repositório.
 10. **Sem `chrono`, YAML via `serde_norway`** — o RustSec marcou o `chrono` como sem manutenção (RUSTSEC-2026-0543, informativo, 2026-09-14) e o único uso direto era o carimbo de data/hora: substituído por formatação RFC 3339 com a biblioteca padrão (`src-tauri/src/timestamp.rs`, com testes). O `chrono` continua no `Cargo.lock` como dependência transitiva (`serde_with`, na árvore do Tauri) — fora do nosso controle direto. O YAML passou do `serde_yaml` 0.9 (sem manutenção; traz o `unsafe-libyaml` sinalizado no RUSTSEC-2024-0449) para o fork mantido `serde_norway` 0.9.42, compatível na API — a suíte de testes valida o comportamento. Atenção: a primeira tentativa foi o `serde_yml` 0.0.12, mas o próprio RustSec o marca como sem manutenção e inseguro (RUSTSEC-2025-0068, projeto arquivado) e recomenda o `serde_norway` — a troca foi corrigida na mesma passada, antes de qualquer teste passar com o fork errado.
 11. **Release sem cache de runner (zizmor: cache-poisoning)** — o workflow de release não usa cache npm nem cache do Cargo: um cache envenenado por uma run anterior poderia contaminar os artefatos publicados. O build de release é refeito do zero (mais lento, mas raro) e gera SBOM SPDX por SO + proveniência SLSA atestada (A25).
+12. **Pin é SHA ou lockfile, nunca os dois misturados (lição da 1ª run do CI, 09/12)** — o runner REJEITA `uses:` com SHA quando o repositório tem `actions.lock` ("invalid lockfile pin", run 48244798772 — todos os jobs falharam no "Set up job"). O mecanismo correto é tag no YAML + commit exato no lockfile. O scanner (CG-001/CG-007) e o corretor foram atualizados na mesma passada para entender o lockfile: tag coberta pelo lockfile é pin válido; com lockfile, a correção do CG-001 regenera o lockfile em vez de fixar SHA; a do CG-007 recusa e orienta trocar a versão. Os workflows deste projeto usam tags + lockfile; sem lockfile, só o SHA vale.
+13. **zizmor com política `ref-pin` + cooldown de 7 dias no Dependabot** — o zizmor 1.33.1 ainda sinaliza tags cobertas pelo lockfile como `unpinned-uses` (testado com lockfile no formato documentado). O `zizmor.yml` do repo define `unpinned-uses: "*": ref-pin`: a obrigação do pin é do lockfile (job `actions-lock`), não do zizmor. O job do zizmor no CI audita a raiz do repo para cobrir o `dependabot.yml`; as 3 entradas do Dependabot ganharam `cooldown: default-days: 7` (achado `dependabot-cooldown` do próprio zizmor).
 
 ## Baseline — verificação por item (v1.0.0, 2026-12-09)
 
@@ -66,7 +68,7 @@
 | A14 Dependências atualizadas, nada EOL | ✅ PASSA | Node ≥ 24.22.3 (A32); Rust 1.100.1; sem EOL |
 | A15 Branch protection no main | ⏳ PENDENTE | Ativar após o push (status checks do CI exigidos, sem PR obrigatório) |
 | A16 Dependency review em PRs | ⏳ PENDENTE (CI) | Job `dependency-review` no CI (só roda em PR) |
-| A17 Actions fixadas por SHA | ✅ PASSA | Todas as actions por SHA em `ci.yml` e `release.yml` (conferido com `grep uses:` + zizmor limpo) |
+| A17 Actions fixadas por SHA | ✅ PASSA | Pin pelo workflow lockfile (A34): tags no YAML + commits exatos em `actions.lock` (o runner rejeita SHA + lockfile — decisão 12); sem lockfile, só o SHA vale (regra CG-001). Verificado com zizmor limpo + teste de dogfooding |
 | A18 OSSF Scorecard | ⏳ PENDENTE (CI) | Job `scorecard` no CI, execução a confirmar na 1ª run |
 | A19 SARIF + CodeQL estendido | ⏳ PENDENTE (CI) | SARIF do Semgrep/Trivy/zizmor/Scorecard enviado ao code scanning — job no CI, execução a confirmar na 1ª run |
 | A20 Timeout e limite de payload | ✅ PASSA | Scanner: teto de arquivos/tamanho; HTTP da API: timeout 10 s |
@@ -83,7 +85,7 @@
 | A31 Security Advisor + teste A/B | N/A | Sem Supabase/banco |
 | A32 Runtime com patch vigente | ✅ PASSA | Node ≥ 24.22.3 pinado em `engines` + CI usa Node 24; Rust estável |
 | A33 Descompactação segura | N/A | O app não descompacta arquivos |
-| A34 Texto não confiável + lockfiles | ✅ PASSA | `actions.lock` + job de verificação; zizmor no CI; sem `pull_request_target`; sem interpolação de `github.event` nos workflows |
+| A34 Texto não confiável + lockfiles | ⏳ PENDENTE (CI) | `actions.lock` com tags + commits (verificados via API) + job de verificação no CI; zizmor limpo no CI local; a verificação do runner (`gh actions-lock --verify`) e a validação do formato tag-chave serão confirmadas na próxima run do CI (a 1ª run falhou no setup por lockfile com chaves de SHA — corrigido na mesma passada, decisão 12) |
 | A35 Contas de bot / GitHub Apps | N/A | Nenhum bot com escrita neste repo |
 | A36 Pacotes maliciosos (MAL-*) | ✅ PASSA | Lockfile sem as versões comprometidas listadas (verificado com `grep`); `npm ci` com lockfile; Dependabot alerts habilitados |
 | A37 Gate de RLS | N/A | Sem Supabase |
