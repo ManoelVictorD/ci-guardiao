@@ -1,0 +1,10 @@
+# Gitleaks — varredura de segredos do CI (histórico completo).
+#
+# Não há allowlist aqui de propósito: nenhum arquivo versionado contém
+# segredo — nem falso. Os testes geram os segredos falsos em tempo de
+# execução ("ghp_" + "a".repeat(36)) e os fixtures são escritos em
+# diretórios temporários durante o teste, nunca commitados. Os exemplos
+# em `fixtures/` e `src-tauri/src/examples.rs` contêm SÓ referências a
+# segredos (`${{ secrets.X }}`), nunca valores. Se um segredo real (ou
+# com aparência de real) cair no código, o Gitleaks deve pegar — e o
+# secret scanning do GitHub também bloqueia o push.

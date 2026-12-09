@@ -1,0 +1,116 @@
+# Release do ci-guardiao — publica instaladores + SBOM + proveniência.
+#
+# Dispara em tag `v*.*.*`. O job `build` gera os instaladores Tauri nos
+# 3 SOs, o SBOM (SPDX) dos artefatos e a atestação de proveniência SLSA;
+# o job `release` publica tudo na release do GitHub (A25).
+#
+# Regras aplicadas (o Guardião audita a si mesmo — ver
+# `src-tauri/tests/scan_self.rs`): actions fixadas por SHA (A17),
+# `permissions:` mínimas por job, `persist-credentials: false` em todo
+# checkout, nenhum contexto não confiável em `run:` (o nome da tag chega
+# por `env:`), todo job com `timeout-minutes`.
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build + SBOM + proveniência (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Instalar dependências do sistema (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          # Cache DESLIGADO de propósito: este job publica artefatos e um
+          # cache envenenado por uma run anterior poderia contaminar a
+          # release (zizmor: cache-poisoning). Build de release é raro;
+          # o custo de baixar as dependências de novo vale a segurança.
+          package-manager-cache: false
+
+      - name: Setup Rust estável
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+
+      # Sem Swatinem/rust-cache de propósito (mesmo motivo do cache npm
+      # acima): a release é construída do zero, sem cache de runner.
+
+      - name: Instalar dependências (npm)
+        run: npm ci
+
+      - name: Build Tauri (instaladores)
+        run: npm run tauri -- build
+
+      - name: SBOM (SPDX) dos artefatos do build
+        uses: anchore/sbom-action@cbc38865ddc58538a945a03d89c790e960422bf2 # v0.24.4
+        with:
+          path: src-tauri/target/release/bundle
+          format: spdx-json
+          # Nome por SO: os 3 SBOMs são mesclados no job `release` e o
+          # nome precisa ser único por SO, senão um sobrescreve o outro.
+          output-file: sbom-${{ matrix.os }}.spdx.json
+          upload-artifact: false
+
+      - name: Atestar proveniência dos instaladores (SLSA)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: "src-tauri/target/release/bundle/**/*"
+
+      - name: Upload dos instaladores + SBOM
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-${{ matrix.os }}
+          path: |
+            src-tauri/target/release/bundle/
+            sbom-${{ matrix.os }}.spdx.json
+          if-no-files-found: error
+
+  release:
+    name: Publicar release no GitHub
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Baixar instaladores + SBOMs dos 3 SOs
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: release-*
+          merge-multiple: true
+
+      - name: Criar a release com os artefatos
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          ARQUIVOS=$(find . -type f \( -name '*.deb' -o -name '*.msi' -o -name '*.dmg' -o -name '*.AppImage' -o -name 'sbom-*.spdx.json' \) | sort)
+          echo "$ARQUIVOS"
+          gh release create "$TAG" \
+            --title "CI Guardião $TAG" \
+            --notes "Instaladores do CI Guardião (Linux .deb/.rpm/.AppImage, Windows .msi, macOS .dmg) com SBOM (SPDX) e proveniência SLSA atestada. Veja o README para instalar e usar." \
+            $ARQUIVOS

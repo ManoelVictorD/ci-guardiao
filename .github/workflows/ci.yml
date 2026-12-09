@@ -1,0 +1,314 @@
+# CI do ci-guardiao — lint + testes + build nos 3 SOs + segurança.
+#
+# Regras aplicadas neste arquivo (o Guardião audita a si mesmo):
+# - todas as actions fixadas por SHA (A17) — nunca por tag;
+# - `permissions:` mínimas por job (A23);
+# - `persist-credentials: false` em todo checkout (A34 — o token não
+#   precisa persistir no runner; o zizmor sinaliza o contrário);
+# - nenhum texto não confiável alimenta shell (A34);
+# - todo job tem `timeout-minutes` (regra CG-010 do próprio Guardião).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Testes + lint (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Instalar dependências do sistema (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Setup Rust estável
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          components: clippy, rustfmt
+
+      - name: Cache do Cargo
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: src-tauri
+
+      - name: Checar formatação (Rust)
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
+
+      - name: Clippy (sem warnings)
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+
+      - name: Testes Rust
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: Instalar dependências (npm)
+        run: npm ci
+
+      - name: Lint (front-end)
+        run: npm run lint
+
+      - name: Checar tipos (front-end)
+        run: npx tsc -b --noEmit
+
+      - name: Testes front-end (Vitest)
+        run: npm test
+
+      - name: Build do front-end
+        run: npm run build
+
+  audit:
+    name: Auditoria de dependências
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Setup Rust estável
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+
+      - name: Instalar cargo-audit (RustSec)
+        run: cargo install cargo-audit --locked
+
+      - name: cargo audit (RustSec — qualquer vulnerabilidade bloqueia)
+        # `cargo audit` não aceita `--manifest-path`: roda dentro de
+        # src-tauri/, onde vivem Cargo.toml e Cargo.lock.
+        working-directory: src-tauri
+        run: cargo audit
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+
+      - name: npm audit (sem vulnerabilidades altas/críticas)
+        run: npm audit --audit-level=high
+
+  gitleaks:
+    name: Gitleaks (histórico completo)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0 # histórico completo
+          persist-credentials: false
+      - name: Gitleaks detect (todo o histórico)
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
+        with:
+          args: detect --source . --log-opts=--all --config .gitleaks.toml --verbose --exit-code 1
+
+  trivy:
+    name: Trivy (arquivos + lockfiles)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Trivy fs scan (CRITICAL/HIGH bloqueiam)
+        uses: aquasecurity/trivy-action@b6643a29fecd7f34b3597bc6acb0a98b03d33ff8 # v0.33.1
+        with:
+          scan-type: fs
+          scan-ref: .
+          severity: CRITICAL,HIGH
+          exit-code: "1"
+          format: sarif
+          output: trivy.sarif
+
+      - name: Enviar SARIF do Trivy
+        if: always()
+        uses: github/codeql-action@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        with:
+          sarif_file: trivy.sarif
+
+  semgrep:
+    name: Semgrep (SAST)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Instalar Semgrep
+        run: pipx install semgrep==1.188.0 || pip install --break-system-packages semgrep==1.188.0
+
+      - name: Semgrep — varredura SAST (ERROR bloqueia)
+        run: semgrep scan --config auto --severity ERROR --error --sarif --sarif-output semgrep.sarif --exclude node_modules --exclude dist --exclude package-lock.json --exclude src-tauri/target
+
+      - name: Enviar SARIF do Semgrep
+        if: always()
+        uses: github/codeql-action@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        with:
+          sarif_file: semgrep.sarif
+
+  zizmor:
+    name: zizmor (auditoria dos workflows)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Baixar zizmor v1.33.1 (binário oficial, com checksum)
+        run: |
+          curl -sL -o /tmp/zizmor.tar.gz https://github.com/zizmorcore/zizmor/releases/download/v1.33.1/zizmor-x86_64-unknown-linux-gnu.tar.gz
+          echo "3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43  /tmp/zizmor.tar.gz" | sha256sum -c -
+          tar --no-same-owner -xzf /tmp/zizmor.tar.gz -C /tmp
+          /tmp/zizmor --version
+
+      - name: zizmor — auditoria (média ou acima bloqueia)
+        run: /tmp/zizmor --format plain --min-severity medium .github/workflows/
+
+      - name: zizmor — SARIF para o code scanning
+        if: always()
+        run: /tmp/zizmor --format sarif .github/workflows/ > zizmor.sarif
+
+      - name: Enviar SARIF do zizmor
+        if: always()
+        uses: github/codeql-action@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        with:
+          sarif_file: zizmor.sarif
+
+  actions-lock:
+    name: Verificar actions.lock
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: gh actions-lock --verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh extension install github/gh-actions-lock --pin v0.5.1
+          gh actions-lock --verify
+
+  dependency-review:
+    name: Dependency review (PRs)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Dependency review (HIGH/CRITICAL bloqueiam)
+        uses: actions/dependency-review-action@2031cfc080254a8a887f58cffee85186f0e49e48 # v4
+        with:
+          fail-on-severity: high
+
+  scorecard:
+    name: OSSF Scorecard
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+      id-token: write
+      actions: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Scorecard
+        uses: ossf/scorecard-action@05b42c624433fc40578a4040d5cf5e36ddca8cde # v2.4.2
+        with:
+          results_file: scorecard.sarif
+          results_format: sarif
+          publish_results: true
+
+      - name: Enviar SARIF do Scorecard
+        uses: github/codeql-action@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        with:
+          sarif_file: scorecard.sarif
+
+  build:
+    name: Build Tauri + instaladores (${{ matrix.os }})
+    needs: test
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Instalar dependências do sistema (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Setup Rust estável
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+
+      - name: Cache do Cargo
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: src-tauri
+
+      - name: Instalar dependências (npm)
+        run: npm ci
+
+      - name: Build Tauri (instaladores .deb/.msi/.dmg)
+        run: npm run tauri -- build
+
+      - name: Upload dos instaladores
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: instaladores-${{ matrix.os }}
+          path: src-tauri/target/release/bundle/
+          if-no-files-found: error

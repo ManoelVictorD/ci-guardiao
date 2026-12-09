@@ -1,0 +1,38 @@
+[package]
+name = "ci-guardiao"
+version = "1.0.0"
+edition = "2021"
+description = "Auditoria local de workflows GitHub Actions em pt-BR, com correção em 1 clique — nada sai da sua máquina."
+authors = ["Manoel Victor Duarte <victorduarterabelo@gmail.com>"]
+license = "MIT"
+repository = "https://github.com/ManoelVictorD/ci-guardiao"
+
+[lib]
+name = "ci_guardiao"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ci-guardiao"
+path = "src/main.rs"
+
+[build-dependencies]
+# tauri-build NÃO acompanha o número do tauri: a versão 2.7.6 é a que
+# acompanha o tauri 2.12.0 (tauri 2.12.0 depende de tauri-build ^2.7.0;
+# verificado em crates.io em 2026-12-06, no projeto-irmão guarda-segredos).
+tauri-build = { version = "=2.7.6", features = [] }
+
+[dependencies]
+tauri = { version = "=2.12.0", features = [] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+serde_norway = "0.9"
+regex = "1.11"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls", "json"] }
+walkdir = "2.5"
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+lto = true
+codegen-units = 1

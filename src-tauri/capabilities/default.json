@@ -1,0 +1,1 @@
+{"$schema":"https://schema.tauri.app/config/2/capabilities","description":"Capabilities mínimas: só o núcleo da janela. A varredura, a correção e a geração de exemplos rodam no núcleo Rust e acessam o disco diretamente — o front-end não recebe acesso a arquivos nem a rede.","identifier":"default","permissions":["core:default"],"windows":["main"]}

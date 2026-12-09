@@ -1,0 +1,101 @@
+# Modelo de Ameaças — CI Guardião
+
+> Categoria do projeto: **Desktop app local** (baseline: seção 1 + controles
+> Desktop D1–D5). Sem servidor, sem conta, sem dado de usuário persistido
+> em nuvem. Última revisão: 2026-12-09 (v1.0.0).
+
+## Ativos (o que precisa de proteção)
+
+| Ativo | Onde vive | Valor |
+|-------|-----------|-------|
+| Workflows do repositório auditado (`.github/workflows`) | Disco do usuário | A correção os **edita** — edição errada quebra o CI ou abre brecha |
+| Trechos de workflow exibidos (snippets) | Memória do app → interface | Podem conter valor com cara de segredo (regra CG-012) |
+| Histórico de varreduras | `localStorage` do webview | Só caminho, nota e contagem — nenhum conteúdo de arquivo |
+| Tabela de SHAs verificados | Binário (`src-tauri/src/known.rs`) | SHA errado = pin em código errado |
+
+## Atores e vetores
+
+| Ator | Vetor | Controle |
+|------|-------|----------|
+| Workflow malicioso no repo auditado | O scanner lê YAML arbitrário; YAML inválido ou gigante não pode travar o app | Parse com `serde_yaml` + teto (200 arquivos, 1 MB/arquivo) + YAML inválido vira achado CG-000 (A10) |
+| Atacante que controla uma action | Tag mutável trocada por código malicioso | Regra CG-001 (pin de SHA) + CG-007 (actions comprometidas conhecidas) |
+| Texto não confiável (título de issue/PR) | Interpolação em `run:` vira execução de comando | Regra CG-004 + correção que move para `env:` (A34) |
+| Segredo no workflow auditado | Valor literal exibido na interface ou no log | Mascaramento de snippets (`masking.rs`) + nunca logar conteúdo de arquivo (A11) |
+| Correção que escreve fora do lugar | Path traversal no nome do arquivo do achado | `fixer::workflow_path` — só escreve dentro de `<repo>/.github/workflows` (D2) |
+| Rede (resolução de SHA) | Resposta da API do GitHub forjada ou SHA errado | HTTPS + timeout de 10 s; fallback para tabela embutida verificada em 2026-12-09; nunca inventar SHA |
+| Dependência comprometida | Pacote malicioso no lockfile (A36) | `npm ci` com lockfile + `npm audit`/`cargo audit` bloqueantes no CI + Dependabot alerts |
+
+## O que este app NÃO faz (limites do modelo)
+
+- **Não executa workflows** — só lê YAML. Problema de runtime (action que baixa código em execução) não é detectado.
+- **Não verifica se o SHA fixado é "bom"** — ele fixa o commit da tag atual (ou da tabela verificada). Conferir o changelog da action continua sendo responsabilidade de quem usa.
+- **Não revoga segredos** — a regra CG-012 orienta a revogar; o app não tem como revogar nada (nem deve).
+- **Não protege o repositório auditado** — ele audita; a proteção vem de aplicar as correções e revisar com `git diff`.
+
+## Decisões registradas (com motivo)
+
+1. **Correção edita texto, nunca re-serializa YAML** — re-serializar destruiria comentários e formatação; editar texto preserva o arquivo do usuário.
+2. **Correções aplicadas da última linha para a primeira** — inserir linhas desloca o que está abaixo; em ordem decrescente, os números de linha da varredura continuam válidos.
+3. **`style-src 'unsafe-inline'` na CSP do webview** — o React/Vite define estilos via atributo `style` em runtime; não há `<script>` inline em lugar nenhum. `default-src 'self'` bloqueia qualquer outra origem. Sem dependência externa (fonte, CDN, analytics).
+4. **Instaladores sem assinatura de código** (D5) — não há certificado; os instaladores são gerados pelo CI e o usuário vê o aviso do sistema operacional. Documentado, não escondido.
+5. **Sem dado local persistido além do histórico** (D4) — o app não persiste dado do usuário em arquivo; o histórico fica no `localStorage` do webview e contém só caminho, nota e contagem.
+6. **zizmor via binário pré-compilado no CI** (v1.33.1, SHA256 do tarball registrado no workflow) — `cargo install zizmor` falhou na toolchain da VM (erro de compilação do `syn`); o binário oficial evita a compilação.
+7. **Scorecard (A18) sem envio de SARIF próprio** — o workflow do OSSF Scorecard roda no CI do repositório; a pontuação é acompanhada nas runs.
+8. **`cargo audit` direto, sem action de terceiros (CG-011)** — o `rustsec/audit-check` exige o `GITHUB_TOKEN` como entrada e é action de terceiros: o próprio Guardião sinalizaria CG-011 no nosso CI. O job de auditoria instala o `cargo-audit` e roda `cargo audit` direto (dentro de `src-tauri/` — a flag `--manifest-path` não existe no `cargo-audit`). O Gitleaks também roda sem token: o `detect` não precisa dele.
+9. **CG-011 também cobre `env:`** — passar o token como variável de ambiente do passo entrega o token à action do mesmo jeito que `with:`; o scanner passou a sinalizar os dois casos (teste `detecta_token_entregue_via_env_a_action_de_terceiros`). Um passo `run:` com o mesmo `env:` não dispara: ali o token fica com o shell do próprio repositório.
+10. **Sem `chrono`, YAML via `serde_norway`** — o RustSec marcou o `chrono` como sem manutenção (RUSTSEC-2026-0543, informativo, 2026-09-14) e o único uso direto era o carimbo de data/hora: substituído por formatação RFC 3339 com a biblioteca padrão (`src-tauri/src/timestamp.rs`, com testes). O `chrono` continua no `Cargo.lock` como dependência transitiva (`serde_with`, na árvore do Tauri) — fora do nosso controle direto. O YAML passou do `serde_yaml` 0.9 (sem manutenção; traz o `unsafe-libyaml` sinalizado no RUSTSEC-2024-0449) para o fork mantido `serde_norway` 0.9.42, compatível na API — a suíte de testes valida o comportamento. Atenção: a primeira tentativa foi o `serde_yml` 0.0.12, mas o próprio RustSec o marca como sem manutenção e inseguro (RUSTSEC-2025-0068, projeto arquivado) e recomenda o `serde_norway` — a troca foi corrigida na mesma passada, antes de qualquer teste passar com o fork errado.
+11. **Release sem cache de runner (zizmor: cache-poisoning)** — o workflow de release não usa cache npm nem cache do Cargo: um cache envenenado por uma run anterior poderia contaminar os artefatos publicados. O build de release é refeito do zero (mais lento, mas raro) e gera SBOM SPDX por SO + proveniência SLSA atestada (A25).
+
+## Baseline — verificação por item (v1.0.0, 2026-12-09)
+
+| Item | Status | Evidência |
+|------|--------|-----------|
+| A1 Gitleaks bloqueante (histórico completo) | ⏳ PENDENTE (CI) | Job `gitleaks` no CI (a confirmar na 1ª run); secret scanning + push protection a habilitar no repo após o push |
+| A2 Dependências sem HIGH/CRITICAL | ✅ PASSA | `npm audit --audit-level=high` local: 0 HIGH/CRITICAL (9 moderate, aceitos — A2 cobre HIGH/CRITICAL); `cargo audit` local: exit 0, 0 vulnerabilidades que bloqueiam (3 warnings informativos transitivos sem correção disponível: `proc-macro-error` RUSTSEC-2024-0370, `glib` RUSTSEC-2024-0429, `chrono` RUSTSEC-2026-0543 — os dois últimos transitivos da árvore do Tauri); `cargo audit` + `npm audit` bloqueantes no CI |
+| A3 SAST bloqueante | ⏳ PENDENTE (CI) | Semgrep `--severity ERROR --error` + SARIF no code scanning — job no CI, execução a confirmar na 1ª run |
+| A4 Dependabot alerts + security updates | ⏳ PENDENTE | A habilitar via API após a criação do repo |
+| A5 Secret scanning + push protection | ⏳ PENDENTE | A habilitar via API após a criação do repo |
+| A6 HTTPS em tudo | ✅ PASSA | `grep http://` em código/docs: nada fora localhost, `w3.org`, `schemas` e exemplos |
+| A7 Security headers | N/A | App desktop sem servidor; compensação: CSP restritiva no webview (D1) |
+| A8 Erro sem vazar informação | ✅ PASSA | Mensagens de erro genéricas + caminho do arquivo, sem stack/segredo |
+| A9 Validação de entrada | ✅ PASSA | Caminho validado (existe, é diretório); achados validados por id no estado |
+| A10 Resiliência a dado ruim | ✅ PASSA | YAML inválido vira achado; tetos de arquivo/tamanho; testes cobrem |
+| A11 Logs sem dados sensíveis | ✅ PASSA | Snippets mascarados; nenhum log de conteúdo de arquivo |
+| A12 CI verde no main | ⏳ PENDENTE (CI) | Verificar a run do CI após o primeiro push |
+| A13 README + SECURITY.md | ✅ PASSA | Ambos na raiz; SECURITY.md com canal de reporte |
+| A14 Dependências atualizadas, nada EOL | ✅ PASSA | Node ≥ 24.22.3 (A32); Rust 1.100.1; sem EOL |
+| A15 Branch protection no main | ⏳ PENDENTE | Ativar após o push (status checks do CI exigidos, sem PR obrigatório) |
+| A16 Dependency review em PRs | ⏳ PENDENTE (CI) | Job `dependency-review` no CI (só roda em PR) |
+| A17 Actions fixadas por SHA | ✅ PASSA | Todas as actions por SHA em `ci.yml` e `release.yml` (conferido com `grep uses:` + zizmor limpo) |
+| A18 OSSF Scorecard | ⏳ PENDENTE (CI) | Job `scorecard` no CI, execução a confirmar na 1ª run |
+| A19 SARIF + CodeQL estendido | ⏳ PENDENTE (CI) | SARIF do Semgrep/Trivy/zizmor/Scorecard enviado ao code scanning — job no CI, execução a confirmar na 1ª run |
+| A20 Timeout e limite de payload | ✅ PASSA | Scanner: teto de arquivos/tamanho; HTTP da API: timeout 10 s |
+| A21 Teste adversário com IA | ✅ PASSA | Vetores tentados antes do release: YAML malformado, arquivo gigante, path traversal no fix, segredo literal no snippet, interpolação em `run:` — todos bloqueados/tratados (ver `docs/architecture.md`); teste de dogfooding (`scan_self.rs`) garante que o próprio CI passa limpo |
+| A22 Resiliência e previsibilidade | ✅ PASSA | Erro estruturado; setup do ambiente em `scripts/setup-env.sh` (instala as deps de sistema do Tauri — testado na recuperação da VM em 09/12) |
+| A23 Permissões mínimas do CI | ✅ PASSA | `permissions:` explícitas e mínimas por job |
+| A24 Segurança de container | N/A | Sem Docker |
+| A25 SBOM + proveniência | ⏳ PENDENTE (1ª release) | Workflow `.github/workflows/release.yml` gera SBOM SPDX por SO + proveniência SLSA atestada a cada tag `v*.*.*`; o artefato só existe após a 1ª release marcada (plano: tag `v1.0.0` após o CI verde) |
+| A26 Plano de resposta a incidente | ✅ PASSA | Em `SECURITY.md` (quem age, conter, prazo, comunicar, registrar) |
+| A27 Segurança de domínio | N/A | Sem domínio próprio neste projeto |
+| A28 Monitoramento e alerta | N/A | App desktop local, sem servidor; alertas do GitHub cobrem o repo |
+| A29 PWA / service worker | N/A | Não é PWA |
+| A30 Mapa OWASP Top 10:2025 | ✅ PASSA | Cada regra tem a categoria OWASP (ver `docs/architecture.md`) |
+| A31 Security Advisor + teste A/B | N/A | Sem Supabase/banco |
+| A32 Runtime com patch vigente | ✅ PASSA | Node ≥ 24.22.3 pinado em `engines` + CI usa Node 24; Rust estável |
+| A33 Descompactação segura | N/A | O app não descompacta arquivos |
+| A34 Texto não confiável + lockfiles | ✅ PASSA | `actions.lock` + job de verificação; zizmor no CI; sem `pull_request_target`; sem interpolação de `github.event` nos workflows |
+| A35 Contas de bot / GitHub Apps | N/A | Nenhum bot com escrita neste repo |
+| A36 Pacotes maliciosos (MAL-*) | ✅ PASSA | Lockfile sem as versões comprometidas listadas (verificado com `grep`); `npm ci` com lockfile; Dependabot alerts habilitados |
+| A37 Gate de RLS | N/A | Sem Supabase |
+| A38 Ferramentas de acesso remoto | N/A | Fora do escopo do repositório |
+| A39 Console silencioso | ✅ PASSA | Console lido de verdade no build de produção servido localmente: 0 mensagens (ver `docs/architecture.md`) |
+| D1 CSP endurecida no webview | ✅ PASSA | `default-src 'self'`; `unsafe-inline` só em `style-src`, com justificativa (decisão 3) |
+| D2 IPC auditado | ✅ PASSA | Comandos validam argumentos; escrita só em `.github/workflows`; tetos |
+| D3 Auditoria de dependências bloqueante | ✅ PASSA | `cargo audit` + `npm audit` no CI |
+| D4 Dado local criptografado | N/A | Sem dado persistido em arquivo (só histórico no `localStorage`, sem conteúdo) |
+| D5 Instaladores | ✅ PASSA | Gerados pelo CI (job `build`); localmente verificados `.deb` + `.rpm` (build exit 0) — o `.AppImage` não é gerado nesta VM (sem FUSE para o `linuxdeploy`; limitação só do ambiente, ver `docs/architecture.md`); sem assinatura — documentado (decisão 4) |
+| B1–B32 (back-end/dados) | N/A | Sem servidor, sem banco, sem conta, sem dado de usuário |
+
+## Exceções
+
+Nenhuma. Nenhum item obrigatório em NÃO PASSA nesta versão.

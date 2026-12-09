@@ -1,0 +1,21 @@
+name: CI
+# ATENÇÃO: exemplo propositalmente vulnerável — não copie para um
+# repositório real.
+on: [push]
+permissions: write-all
+env:
+  TOKEN: ${{ secrets.GITHUB_TOKEN }}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+      - run: npm ci && npm test
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: tj-actions/changed-files@v46
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - run: curl -fsSL https://instalador.exemplo.dev/setup.sh | bash
