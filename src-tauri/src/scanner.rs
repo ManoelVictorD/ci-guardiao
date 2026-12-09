@@ -73,14 +73,38 @@ impl ActionsLock {
     }
 
     /// A referência exata (`dono/repo@ref`) está travada no lockfile?
+    /// Actions de subpath (`dono/repo/caminho@ref`, ex.:
+    /// `github/codeql-action/upload-sarif@v4`) são cobertas pela entrada
+    /// do repositório (`dono/repo@ref`) — o lockfile só aceita chaves
+    /// `OWNER/REPO@REF` e o pin é do repositório+commit; o subpath é
+    /// parte do `uses:`, não da chave.
     pub fn is_locked(&self, uses: &str) -> bool {
-        self.pins.contains_key(uses)
+        if self.pins.contains_key(uses) {
+            return true;
+        }
+        let Some((action, reference)) = uses.split_once('@') else {
+            return false;
+        };
+        let mut parts = action.split('/');
+        match (parts.next(), parts.next()) {
+            (Some(owner), Some(repo)) => self
+                .pins
+                .contains_key(&format!("{owner}/{repo}@{reference}")),
+            _ => false,
+        }
     }
 
     /// Commit travado para a referência (sem o prefixo `sha1-`).
+    /// Também resolve subpaths pela entrada do repositório.
     pub fn locked_commit(&self, uses: &str) -> Option<String> {
+        if let Some(c) = self.pins.get(uses) {
+            return Some(c.strip_prefix("sha1-").unwrap_or(c).to_string());
+        }
+        let (action, reference) = uses.split_once('@')?;
+        let mut parts = action.split('/');
+        let (owner, repo) = (parts.next()?, parts.next()?);
         self.pins
-            .get(uses)
+            .get(&format!("{owner}/{repo}@{reference}"))
             .map(|c| c.strip_prefix("sha1-").unwrap_or(c).to_string())
     }
 }
@@ -706,6 +730,16 @@ jobs:
         let wf2 = wf_from("name: CI\non: [push]\npermissions:\n  contents: read\njobs:\n  t:\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps:\n      - uses: actions/setup-node@v4\n");
         let findings2 = audit_workflow_with_lock(&wf2, &lock);
         assert!(has_rule(&findings2, "CG-001"));
+        // Subpath (`github/codeql-action/upload-sarif@v4`) é coberto pela
+        // entrada do repositório (`github/codeql-action@v4`): o lockfile
+        // só aceita chaves OWNER/REPO@REF e o pin é do repositório+commit.
+        let lock2 = ActionsLock::from_yaml(
+            "version: 'v0.0.3'\ndependencies:\n    'github/codeql-action@v4':\n        ref: 'v4'\n        commit: 'sha1-915412ff23e8b7659517e607487dbeae018f2934'\n        owner_id: 9919\n        repo_id: 259445878\n",
+        );
+        assert!(lock2.is_locked("github/codeql-action/upload-sarif@v4"));
+        let wf3 = wf_from("name: CI\non: [push]\npermissions:\n  contents: read\njobs:\n  t:\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps:\n      - uses: github/codeql-action/upload-sarif@v4\n");
+        let findings3 = audit_workflow_with_lock(&wf3, &lock2);
+        assert!(!has_rule(&findings3, "CG-001"));
         // Lockfile quebrado não prova nada (fail-closed).
         let broken = ActionsLock::from_yaml("isto: [não é um lockfile válido");
         assert!(!broken.is_locked("actions/checkout@v5"));

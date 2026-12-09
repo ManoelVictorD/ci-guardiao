@@ -136,15 +136,20 @@ jobs:
         with:
           persist-credentials: false
 
+      # Trivy direto (binário oficial), sem a action `aquasecurity/trivy-action`:
+      # a action é composta e puxa `aquasecurity/setup-trivy` por um commit
+      # SEM tag — o lockfile não tem como registrar a ref dele (a extensão
+      # rejeita entrada com `ref` = SHA). O binário é o mesmo que a action
+      # usaria por baixo; o .deb é verificado pelo SHA256 do release.
+      - name: Instalar Trivy v0.77.0 (binário oficial, com checksum)
+        run: |
+          curl -sL -o /tmp/trivy.deb https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.deb
+          echo "3f33e06f2c6b6b287de5b5dcfd0d901d0f58d96551bd7cb6d461ad17792e7d77  /tmp/trivy.deb" | sha256sum -c -
+          sudo dpkg -i /tmp/trivy.deb
+          trivy --version
+
       - name: Trivy fs scan (CRITICAL/HIGH bloqueiam)
-        uses: aquasecurity/trivy-action@v0.33.1
-        with:
-          scan-type: fs
-          scan-ref: .
-          severity: CRITICAL,HIGH
-          exit-code: "1"
-          format: sarif
-          output: trivy.sarif
+        run: trivy fs --severity CRITICAL,HIGH --exit-code 1 --format sarif --output trivy.sarif .
 
       - name: Enviar SARIF do Trivy
         if: always()

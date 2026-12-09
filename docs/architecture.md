@@ -94,6 +94,12 @@ no CI audita a raiz do repo (`.`) para cobrir também o `dependabot.yml`
 `cooldown: default-days: 7`, para uma versão recém-lançada ter 7 dias
 para provar que não foi revogada antes de virar PR).
 
+**Formato do lockfile (armadilhas encontradas na prática):**
+- Chave sempre `OWNER/REPO@REF` (2 segmentos): subpath (`github/codeql-action/upload-sarif`) NÃO entra na chave nem na lista de workflows — a entrada é `github/codeql-action@v4` (o pin é do repositório+commit; o subpath é parte do `uses:`). Uma chave com subpath deixa o lockfile ilegível e a run falha no startup com 0 jobs.
+- Arestas transitivas: actions compostas registram seus `uses:` internos na lista `uses:` da entrada, e cada dependência transitiva precisa da própria entrada (com `ref` = tag — entrada com `ref` = SHA é rejeitada; um commit transitivo sem tag, como o `setup-trivy` do `trivy-action`, não tem como ser registrado — nesse caso, troque a action pelo binário direto).
+- Tag anotada: a API `/git/ref/tags/` devolve o objeto da tag, não o commit — o commit vem da API de tags.
+- Checagem local antes de cada push: `gh actions-lock --verify-local` (offline, sem auth) — aponta o erro exato; o `--verify` (online) roda no CI.
+
 ## O corretor (fixer.rs)
 
 - **Pin de SHA (CG-001/CG-007):** resolve pela API pública do GitHub
