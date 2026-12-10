@@ -137,6 +137,16 @@ jobs:
           tar --no-same-owner -xzf /tmp/gitleaks.tar.gz -C /tmp
           /tmp/gitleaks version
 
+      - name: Trava A51 — validar config do Gitleaks
+        run: |
+          if [ -f .gitleaks.toml ]; then
+            if ! sed -n '/^\[extend\]/,/^\[/p' .gitleaks.toml | grep -q 'useDefault *= *true'; then
+              echo "::error::A51: .gitleaks.toml sem [extend] useDefault = true — a config anula a detecção do Gitleaks. Corrija o arquivo antes de subir."
+              exit 1
+            fi
+          fi
+          echo "A51: config do Gitleaks OK (regras padrão ativas)."
+
       - name: Gitleaks detect (todo o histórico)
         run: /tmp/gitleaks detect --source . --log-opts=--all --config .gitleaks.toml --verbose --exit-code 1
 
