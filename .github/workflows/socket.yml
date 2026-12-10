@@ -3,6 +3,8 @@
 # O job falha se um pacote malicioso/suspeito estiver no lockfile.
 # ADAPTADO: o repo tem DOIS ecossistemas — npm na raiz (package-lock.json)
 # e Cargo em src-tauri/ (Cargo.lock). Os dois installs passam pelo `sfw`.
+# CG-009/CG-010 (o próprio Guardião audita seus workflows em
+# tests/scan_self.rs): `permissions:` no topo e `timeout-minutes` no job.
 name: socket
 on:
   pull_request:
@@ -10,9 +12,12 @@ on:
     branches: [main]
   schedule:
     - cron: '0 7 * * 1'
+permissions:
+  contents: read
 jobs:
   socket:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:

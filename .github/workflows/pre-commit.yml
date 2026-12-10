@@ -1,12 +1,17 @@
 # A45 — pre-commit em CI: prova que a configuração roda e passa (baseline v2.9).
+# CG-009/CG-010 (o próprio Guardião audita seus workflows em
+# tests/scan_self.rs): `permissions:` no topo e `timeout-minutes` no job.
 name: pre-commit
 on:
   pull_request:
   push:
     branches: [main]
+permissions:
+  contents: read
 jobs:
   pre-commit:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:

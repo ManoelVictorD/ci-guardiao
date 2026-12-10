@@ -2,6 +2,8 @@
 # O alvo é src-tauri/fuzz/fuzz_targets/fuzz_target.rs (o crate Rust vive
 # em src-tauri/, não na raiz — por isso o working-directory); o corpus
 # fica em src-tauri/fuzz/corpus/fuzz_target/.
+# CG-009/CG-010 (o próprio Guardião audita seus workflows em
+# tests/scan_self.rs): `permissions:` no topo e `timeout-minutes` no job.
 name: fuzz
 on:
   pull_request:
@@ -9,9 +11,12 @@ on:
     branches: [main]
   schedule:
     - cron: '0 8 * * 0'
+permissions:
+  contents: read
 jobs:
   fuzz:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
     defaults:
