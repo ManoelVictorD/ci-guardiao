@@ -11,7 +11,12 @@ cargo-fuzz = true
 libfuzzer-sys = "0.4"
 serde_norway = "0.9"
 
-[dependencies.ci_guardiao]
+[dependencies.ci-guardiao]
+# Nome do PACOTE (com hifen), nao da lib: o Cargo.toml de src-tauri
+# declara [package] name = "ci-guardiao" e [lib] name = "ci_guardiao";
+# dependencia por caminho resolve pelo nome do pacote. O `use
+# ci_guardiao::...` no harness continua valido (hifen vira _ no nome
+# do crate).
 path = ".."
 
 [[bin]]
