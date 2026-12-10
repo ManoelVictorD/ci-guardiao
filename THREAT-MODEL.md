@@ -68,7 +68,7 @@
 | A11 Logs sem dados sensíveis | ✅ PASSA | Snippets mascarados; nenhum log de conteúdo de arquivo |
 | A12 CI verde no main | ✅ PASSA | Run 48251947509 (commit 6059596e): 13 jobs success, 1 skipped (dependency-review, só em PR) |
 | A13 README + SECURITY.md | ✅ PASSA | Ambos na raiz; SECURITY.md com canal de reporte |
-| A14 Dependências atualizadas, nada EOL | ✅ PASSA | Node ≥ 24.22.3 (A32); Rust 1.100.1; sem EOL |
+| A14 Dependências atualizadas, nada EOL | ✅ PASSA | Node ≥ 24.24.0 (A32); Rust 1.100.1; sem EOL |
 | A15 Branch protection no main | ✅ PASSA | Ativada via API (HTTP 200): 13 contexts exigidos, strict: true, sem PR obrigatório, admins não forçados (decisão de design: os pushes do Manoel via API continuam) |
 | A16 Dependency review em PRs | ✅ PASSA | Job `dependency-review` success na run de PR 48252266243 (Dependabot gitleaks-action 3.0.0) |
 | A17 Actions fixadas por SHA | ✅ PASSA | Pin pelo workflow lockfile (A34): tags no YAML + commits exatos em `actions.lock` (o runner rejeita SHA + lockfile — decisão 12); sem lockfile, só o SHA vale (regra CG-001). Verificado com zizmor limpo + teste de dogfooding |
@@ -86,7 +86,7 @@
 | A29 PWA / service worker | N/A | Não é PWA |
 | A30 Mapa OWASP Top 10:2025 | ✅ PASSA | Cada regra tem a categoria OWASP (ver `docs/architecture.md`) |
 | A31 Security Advisor + teste A/B | N/A | Sem Supabase/banco |
-| A32 Runtime com patch vigente | ✅ PASSA | Node ≥ 24.22.3 pinado em `engines` + CI usa Node 24; Rust estável |
+| A32 Runtime com patch vigente | ✅ PASSA | Node ≥ 24.24.0 pinado em `engines` + CI usa Node 24; Rust estável |
 | A33 Descompactação segura | N/A | O app não descompacta arquivos |
 | A34 Texto não confiável + lockfiles | ✅ PASSA | Job `Verificar actions.lock` success na run 48251947509 (`gh actions-lock --verify`); `gh actions-lock --verify-local` limpo localmente; zizmor limpo |
 | A35 Contas de bot / GitHub Apps | N/A | Nenhum bot com escrita neste repo |
