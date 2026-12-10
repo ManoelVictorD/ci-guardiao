@@ -6,7 +6,7 @@
   },
   "description": "Auditoria local de workflows GitHub Actions em pt-BR, com correção em 1 clique — nada sai da sua máquina.",
   "devDependencies": {
-    "@eslint/js": "9.39.2",
+    "@eslint/js": "10.0.1",
     "@tauri-apps/cli": "2.13.0",
     "@testing-library/dom": "10.4.2",
     "@testing-library/jest-dom": "6.9.1",
