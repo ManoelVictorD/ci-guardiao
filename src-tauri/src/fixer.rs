@@ -51,8 +51,27 @@ fn write_lines(path: &Path, lines: &[String]) -> Result<(), String> {
     std::fs::write(path, out).map_err(|e| format!("não consegui escrever {}: {e}", path.display()))
 }
 
+/// Nome de owner/repo/tag válido para interpolar na URL da API do GitHub:
+/// só ASCII alfanumérico, `-`, `_`, `.` (e `/` nunca — o separador é fixo).
+/// Sem isto, um valor vindo do workflow (ex.: `owner/repo@ref` com
+/// `../` ou caracteres de controle) seria interpolado cru na URL.
+fn is_valid_github_name(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 100
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.')
+}
+
 /// Resolve o SHA de `owner/repo@ref` (API pública, com fallback offline).
 fn resolve_sha(owner: &str, repo: &str, tag: &str) -> Result<String, String> {
+    // Passada 3 (11/12/2026): validar os componentes ANTES de montar a
+    // URL — o host é fixo, mas um `tag` com `../` ou espaço mudaria o
+    // caminho consultado; o SHA devolvido também é validado (40 hex).
+    if !is_valid_github_name(owner) || !is_valid_github_name(repo) || !is_valid_github_name(tag) {
+        return Err(format!(
+            "owner/repo@ref inválido para resolver SHA: {owner}/{repo}@{tag} (só letras, dígitos, '-', '_' e '.')"
+        ));
+    }
     // 1. API pública do GitHub (10 s de timeout; sem autenticação).
     let url = format!("https://api.github.com/repos/{owner}/{repo}/commits/{tag}");
     let client = reqwest::blocking::Client::builder()
@@ -63,7 +82,7 @@ fn resolve_sha(owner: &str, repo: &str, tag: &str) -> Result<String, String> {
     if let Ok(resp) = client.get(&url).send() {
         if let Ok(json) = resp.json::<serde_json::Value>() {
             if let Some(sha) = json.get("sha").and_then(|v| v.as_str()) {
-                if sha.len() == 40 {
+                if sha.len() == 40 && sha.chars().all(|c| c.is_ascii_hexdigit()) {
                     return Ok(sha.to_string());
                 }
             }

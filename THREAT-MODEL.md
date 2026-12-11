@@ -108,3 +108,8 @@
 ## Exceções
 
 Nenhuma. Nenhum item obrigatório em NÃO PASSA nesta versão.
+
+## Canary token (A49) — plantado 11/12/2026
+
+- **URL:** https://canarytokens.com/static/feedback/stuff/qejwi4cq3ezxqtv9tmy9byr32/submit.aspx — alerta para victorduarterabelo@gmail.com. Tipo URL (nunca credencial): se a URL for acessada, um alerta vai para o e-mail de monitoramento.
+- **Nunca canary do tipo credencial:** tripularia o A1 (Gitleaks) e enfraqueceria a detecção de segredos reais.
