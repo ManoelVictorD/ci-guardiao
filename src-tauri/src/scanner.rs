@@ -46,7 +46,10 @@ impl ActionsLock {
     /// pode ser usado como prova de pin — fail-closed).
     pub fn load(repo: &Path) -> Self {
         let path = repo.join(".github").join("workflows").join("actions.lock");
-        let Ok(raw) = std::fs::read_to_string(&path) else {
+        // Gap 4.3: mesmo teto dos workflows — lockfile gigante/FIFO não
+        // pode travar nem estourar a memória da varredura (fail-closed:
+        // ilegível = vazio, CG-008 sinaliza).
+        let Ok(raw) = read_capped_string(&path, MAX_WORKFLOW_BYTES) else {
             return Self::default();
         };
         Self::from_yaml(&raw)
@@ -149,10 +152,47 @@ static LITERAL_SECRET_RES: LazyLock<Vec<Regex>> = LazyLock::new(|| {
         Regex::new(r"github_pat_[A-Za-z0-9_]{22,}").unwrap(),
         Regex::new(r"AKIA[0-9A-Z]{16}").unwrap(),
         Regex::new(r"xox[baprs]-[A-Za-z0-9-]{10,}").unwrap(),
-        Regex::new(r"sk-[A-Za-z0-9]{20,}").unwrap(),
+        Regex::new(r"\bsk-[A-Za-z0-9_-]{16,}").unwrap(),
+        Regex::new(r"glpat-[A-Za-z0-9_-]{20,}").unwrap(),
+        Regex::new(r"AIza[0-9A-Za-z_-]{35}").unwrap(),
         Regex::new(r"-----BEGIN [A-Z ]*PRIVATE KEY-----").unwrap(),
     ]
 });
+
+/// Lê um arquivo como texto com teto de tamanho (gap 4.3).
+///
+/// Recusa não-arquivo regular (FIFO travaria a leitura; diretório não é
+/// workflow) e lê no máximo `max + 1` bytes — arquivo que cresce entre o
+/// `metadata` e a leitura também é cortado. Erro = mensagem clara.
+pub fn read_capped_string(path: &Path, max: u64) -> Result<String, String> {
+    use std::io::Read;
+    let meta =
+        std::fs::metadata(path).map_err(|e| format!("não consegui ler {}: {e}", path.display()))?;
+    if !meta.is_file() {
+        return Err(format!("{} não é um arquivo regular", path.display()));
+    }
+    if meta.len() > max {
+        return Err(format!(
+            "{} tem mais de {} bytes — arquivo grande demais para auditar",
+            path.display(),
+            max
+        ));
+    }
+    let file = std::fs::File::open(path)
+        .map_err(|e| format!("não consegui ler {}: {e}", path.display()))?;
+    let mut raw = String::new();
+    file.take(max + 1)
+        .read_to_string(&mut raw)
+        .map_err(|e| format!("não consegui ler {}: {e}", path.display()))?;
+    if raw.len() as u64 > max {
+        return Err(format!(
+            "{} tem mais de {} bytes — arquivo grande demais para auditar",
+            path.display(),
+            max
+        ));
+    }
+    Ok(raw)
+}
 
 /// Um arquivo de workflow parseado, com texto original e árvore YAML.
 pub struct WorkflowFile {
@@ -208,16 +248,7 @@ pub fn find_workflow_files(repo: &Path) -> Result<Vec<PathBuf>, String> {
 
 /// Carrega e parseia um arquivo de workflow, respeitando o teto de tamanho.
 pub fn load_workflow(repo: &Path, path: &Path) -> Result<WorkflowFile, String> {
-    let meta =
-        std::fs::metadata(path).map_err(|e| format!("não consegui ler {}: {e}", path.display()))?;
-    if meta.len() > MAX_WORKFLOW_BYTES {
-        return Err(format!(
-            "{} tem mais de 1 MB — arquivo grande demais para auditar",
-            path.display()
-        ));
-    }
-    let raw = std::fs::read_to_string(path)
-        .map_err(|e| format!("não consegui ler {}: {e}", path.display()))?;
+    let raw = read_capped_string(path, MAX_WORKFLOW_BYTES)?;
     let rel_path = path
         .strip_prefix(repo)
         .unwrap_or(path)
@@ -231,6 +262,18 @@ pub fn load_workflow(repo: &Path, path: &Path) -> Result<WorkflowFile, String> {
     })
 }
 
+/// Teto do snippet (gap 4.5): linha de até 1 MB não vai inteira para a
+/// interface nem para o relatório exportado.
+const MAX_SNIPPET_CHARS: usize = 300;
+
+fn truncate_snippet(snippet: &str) -> String {
+    if snippet.chars().count() <= MAX_SNIPPET_CHARS {
+        return snippet.to_string();
+    }
+    let cut: String = snippet.chars().take(MAX_SNIPPET_CHARS).collect();
+    format!("{cut}…")
+}
+
 fn make_finding(rule_id: &str, file: &str, line: usize, snippet: &str) -> Finding {
     let r: &Rule = rule(rule_id).expect("regra do catálogo");
     Finding {
@@ -241,7 +284,7 @@ fn make_finding(rule_id: &str, file: &str, line: usize, snippet: &str) -> Findin
         description: r.description.to_string(),
         file: file.to_string(),
         line,
-        snippet: mask_secrets(snippet.trim()),
+        snippet: truncate_snippet(&mask_secrets(snippet.trim())),
         guidance: r.guidance.to_string(),
         fixable: r.fixable,
         owasp: r.owasp.to_string(),
@@ -318,6 +361,14 @@ fn top_permissions(yaml: &Value) -> Option<&serde_norway::Mapping> {
     }
 }
 
+/// Imagem Docker travada por digest: `nome@sha256:<64 hex>`.
+fn has_sha256_digest(image: &str) -> bool {
+    let Some((_, digest)) = image.rsplit_once("@sha256:") else {
+        return false;
+    };
+    digest.len() == 64 && digest.chars().all(|c| c.is_ascii_hexdigit())
+}
+
 /// Audita um arquivo de workflow e devolve os achados.
 /// Audita um workflow sem lockfile (compatibilidade: testes e chamadas
 /// diretas). Sem lockfile, só o SHA fixo conta como pin (CG-001/CG-007).
@@ -358,7 +409,7 @@ pub fn audit_workflow_with_lock(wf: &WorkflowFile, lock: &ActionsLock) -> Vec<Fi
         None => {
             findings.push(make_finding("CG-009", &wf.rel_path, 1, &wf.line_text(1)));
         }
-        Some(Value::String(s)) if s == "write-all" => {
+        Some(Value::String(s)) if s.eq_ignore_ascii_case("write-all") => {
             let line = wf.find_line("write-all");
             findings.push(make_finding(
                 "CG-003",
@@ -371,7 +422,7 @@ pub fn audit_workflow_with_lock(wf: &WorkflowFile, lock: &ActionsLock) -> Vec<Fi
             let mut excessive: Vec<String> = vec![];
             for (k, v) in m {
                 if let (Value::String(key), Value::String(val)) = (k, v) {
-                    if val == "write" {
+                    if val.eq_ignore_ascii_case("write") {
                         excessive.push(key.clone());
                     }
                 }
@@ -400,7 +451,7 @@ pub fn audit_workflow_with_lock(wf: &WorkflowFile, lock: &ActionsLock) -> Vec<Fi
     if let Some(Value::Mapping(env)) = yaml.get("env") {
         for (k, v) in env {
             if let (Value::String(key), Value::String(val)) = (k, v) {
-                if val.contains("${{ secrets.") {
+                if val.to_lowercase().contains("${{ secrets.") {
                     let line = wf.find_line(key);
                     findings.push(make_finding(
                         "CG-013",
@@ -420,7 +471,21 @@ pub fn audit_workflow_with_lock(wf: &WorkflowFile, lock: &ActionsLock) -> Vec<Fi
         // `uses:` — CG-001 e CG-007.
         if p.last().map(String::as_str) == Some("uses") {
             if let Some(uses) = as_str(value) {
-                if !uses.starts_with("./") && !uses.starts_with("docker://") {
+                // Gap 4.4: `docker://imagem:tag` era pulado sem pin — tag
+                // de imagem é mutável igual à de action; só o digest
+                // (@sha256:<64 hex>) trava o conteúdo.
+                if let Some(image) = uses.strip_prefix("docker://") {
+                    let key = uses.to_string();
+                    if seen_uses.insert(key) && !has_sha256_digest(image) {
+                        let line = wf.find_line(&format!("uses: {uses}"));
+                        findings.push(make_finding(
+                            "CG-001",
+                            &wf.rel_path,
+                            line,
+                            &wf.line_text(line.max(1)),
+                        ));
+                    }
+                } else if !uses.starts_with("./") {
                     let key = uses.to_string();
                     if seen_uses.insert(key.clone()) {
                         let line = wf.find_line(&format!("uses: {uses}"));
@@ -455,10 +520,17 @@ pub fn audit_workflow_with_lock(wf: &WorkflowFile, lock: &ActionsLock) -> Vec<Fi
                     .map(|i| i + 1)
                     .unwrap_or_else(|| wf.find_line("run:"));
                 let snippet = wf.line_text(line.max(1));
-                if UNTRUSTED_CONTEXTS.iter().any(|ctx| script.contains(ctx)) {
+                // Contextos são case-insensitive no GitHub (gap 4.4):
+                // `${{ GITHUB.EVENT.ISSUE.TITLE }}` e `${{ SECRETS.X }}`
+                // escapavam da comparação exata.
+                let script_lower = script.to_lowercase();
+                if UNTRUSTED_CONTEXTS
+                    .iter()
+                    .any(|ctx| script_lower.contains(ctx))
+                {
                     findings.push(make_finding("CG-004", &wf.rel_path, line, &snippet));
                 }
-                if script.contains("${{ secrets.") {
+                if script_lower.contains("${{ secrets.") {
                     findings.push(make_finding("CG-005", &wf.rel_path, line, &snippet));
                 }
                 if CURL_PIPE_RE.is_match(script) {
@@ -503,11 +575,13 @@ pub fn audit_workflow_with_lock(wf: &WorkflowFile, lock: &ActionsLock) -> Vec<Fi
                         &format!("job {name} sem timeout-minutes"),
                     ));
                 }
-                // CG-003 (job) — permissions: write-all no job.
-                if let Some(Value::String(s)) =
-                    job_map.get(Value::String("permissions".to_string()))
-                {
-                    if s == "write-all" {
+                // CG-003 (job) — permissions excessivas no job (gap 4.4:
+                // o mapa do job não era olhado). Write pontual no job é o
+                // padrão certo de menor privilégio (ex.: security-events:
+                // write para SARIF) e NÃO é achado; write-all e mapa com
+                // 3+ escopos de escrita são excesso.
+                match job_map.get(Value::String("permissions".to_string())) {
+                    Some(Value::String(s)) if s.eq_ignore_ascii_case("write-all") => {
                         let line = wf.find_line("write-all");
                         findings.push(make_finding(
                             "CG-003",
@@ -516,6 +590,44 @@ pub fn audit_workflow_with_lock(wf: &WorkflowFile, lock: &ActionsLock) -> Vec<Fi
                             &format!("job {name}: permissions: write-all"),
                         ));
                     }
+                    Some(Value::Mapping(m)) => {
+                        let writes: Vec<String> = m
+                            .iter()
+                            .filter_map(|(k, v)| match (k, v) {
+                                (Value::String(key), Value::String(val))
+                                    if val.eq_ignore_ascii_case("write") =>
+                                {
+                                    Some(key.clone())
+                                }
+                                _ => None,
+                            })
+                            .collect();
+                        if writes.len() >= 3 {
+                            let job_line = wf.find_line(&format!("{name}:"));
+                            let line = wf
+                                .raw
+                                .lines()
+                                .enumerate()
+                                .skip(job_line)
+                                .find(|(_, l)| l.trim_start().starts_with("permissions:"))
+                                .map(|(i, _)| i + 1)
+                                .unwrap_or(job_line);
+                            findings.push(make_finding(
+                                "CG-003",
+                                &wf.rel_path,
+                                line,
+                                &format!(
+                                    "job {name}: permissions: {}",
+                                    writes
+                                        .iter()
+                                        .map(|k| format!("{k}: write"))
+                                        .collect::<Vec<_>>()
+                                        .join(", ")
+                                ),
+                            ));
+                        }
+                    }
+                    _ => {}
                 }
             }
         }
@@ -552,8 +664,8 @@ pub fn audit_workflow_with_lock(wf: &WorkflowFile, lock: &ActionsLock) -> Vec<Fi
                 {
                     for (k, v) in with {
                         if let (Value::String(key), Value::String(val)) = (k, v) {
-                            if (val.contains("secrets.GITHUB_TOKEN")
-                                || val.contains("github.token"))
+                            if (val.to_lowercase().contains("secrets.github_token")
+                                || val.to_lowercase().contains("github.token"))
                                 && (key == "token"
                                     || key == "github-token"
                                     || key.ends_with("-token"))
@@ -579,7 +691,8 @@ pub fn audit_workflow_with_lock(wf: &WorkflowFile, lock: &ActionsLock) -> Vec<Fi
                 {
                     for (k, v) in env {
                         if let (Value::String(key), Value::String(val)) = (k, v) {
-                            if val.contains("secrets.GITHUB_TOKEN") || val.contains("github.token")
+                            if val.to_lowercase().contains("secrets.github_token")
+                                || val.to_lowercase().contains("github.token")
                             {
                                 let line = wf.find_line(key);
                                 findings.push(make_finding(
@@ -597,15 +710,12 @@ pub fn audit_workflow_with_lock(wf: &WorkflowFile, lock: &ActionsLock) -> Vec<Fi
     }
 
     // CG-012 — segredo literal em texto claro (varredura linha a linha).
+    // Gap 4.4: comentário commitado continua sendo segredo vazado (não
+    // pula linha de comentário), e referência `${{ secrets.X }}` ao lado
+    // de um token literal não esconde o token — os padrões só casam o
+    // VALOR, nunca a referência.
     for (i, raw_line) in wf.raw.lines().enumerate() {
-        if raw_line.trim_start().starts_with('#') {
-            continue;
-        }
         if LITERAL_SECRET_RES.iter().any(|re| re.is_match(raw_line)) {
-            // `${{ secrets.X }}` é referência, não valor — não conta.
-            if raw_line.contains("${{ secrets.") {
-                continue;
-            }
             findings.push(make_finding("CG-012", &wf.rel_path, i + 1, raw_line));
         }
     }
@@ -850,5 +960,75 @@ jobs:
         let raw2 = "name: CI\non: [push]\npermissions:\n  contents: read\njobs:\n  t:\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps:\n      - run: gh api user/repos\n        env:\n          GH_TOKEN: ${{ github.token }}\n";
         let findings2 = audit_workflow(&wf_from(raw2));
         assert!(!has_rule(&findings2, "CG-011"));
+    }
+    // ---- Auditoria 12/12, passadas 3/4 (gaps 4.3–4.5) ----
+
+    #[test]
+    fn contextos_maiusculos_nao_escapam() {
+        let raw = "name: CI\non: [pull_request]\npermissions:\n  contents: read\njobs:\n  t:\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps:\n      - run: echo \"${{ GITHUB.EVENT.ISSUE.TITLE }}\"\n      - run: echo \"${{ SECRETS.MEU_TOKEN }}\"\n";
+        let findings = audit_workflow(&wf_from(raw));
+        assert!(has_rule(&findings, "CG-004"), "{findings:?}");
+        assert!(has_rule(&findings, "CG-005"), "{findings:?}");
+    }
+
+    #[test]
+    fn segredo_em_comentario_e_ao_lado_de_referencia_e_achado() {
+        let fake = format!("ghp_{}", "a".repeat(36));
+        let raw = format!(
+            "name: CI\non: [push]\npermissions:\n  contents: read\n# token antigo: {fake}\njobs:\n  t:\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps:\n      - run: echo ${{{{ secrets.X }}}} {fake}\n"
+        );
+        let findings = audit_workflow(&wf_from(&raw));
+        let cg012 = findings.iter().filter(|f| f.rule_id == "CG-012").count();
+        assert_eq!(cg012, 2, "{findings:?}");
+        // E o snippet continua mascarado.
+        assert!(findings.iter().all(|f| !f.snippet.contains("ghp_")));
+    }
+
+    #[test]
+    fn docker_sem_digest_e_achado_com_digest_nao() {
+        let sem = "name: CI\non: [push]\npermissions:\n  contents: read\njobs:\n  t:\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps:\n      - uses: docker://alpine:3.20\n";
+        assert!(has_rule(&audit_workflow(&wf_from(sem)), "CG-001"));
+        let com = format!(
+            "name: CI\non: [push]\npermissions:\n  contents: read\njobs:\n  t:\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps:\n      - uses: docker://alpine@sha256:{}\n",
+            "a".repeat(64)
+        );
+        assert!(!has_rule(&audit_workflow(&wf_from(&com)), "CG-001"));
+    }
+
+    #[test]
+    fn permissoes_de_job_em_mapa_excessivas_sao_achado() {
+        // 3+ escopos de escrita num job = excesso (CG-003).
+        let raw = "name: CI\non: [push]\npermissions:\n  contents: read\njobs:\n  t:\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    permissions:\n      contents: write\n      pull-requests: write\n      issues: write\n    steps:\n      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09\n";
+        assert!(has_rule(&audit_workflow(&wf_from(raw)), "CG-003"));
+        // Write pontual no job é menor privilégio — não é achado.
+        let ok = "name: CI\non: [push]\npermissions:\n  contents: read\njobs:\n  t:\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    permissions:\n      contents: read\n      security-events: write\n    steps:\n      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09\n";
+        assert!(!has_rule(&audit_workflow(&wf_from(ok)), "CG-003"));
+    }
+
+    #[test]
+    fn snippet_tem_teto_de_tamanho() {
+        let longa = "x".repeat(5000);
+        let raw = format!(
+            "name: CI\non: [push]\npermissions:\n  contents: read\njobs:\n  t:\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps:\n      - run: echo \"${{{{ github.event.issue.title }}}} {longa}\"\n"
+        );
+        let findings = audit_workflow(&wf_from(&raw));
+        assert!(findings.iter().all(|f| f.snippet.chars().count() <= 301));
+    }
+
+    #[test]
+    fn actions_lock_gigante_e_ignorado_sem_travar() {
+        // Gap 4.3: lockfile acima do teto = vazio (fail-closed), sem ler tudo.
+        let dir = tempfile::TempDir::new().unwrap();
+        let wf_dir = dir.path().join(".github").join("workflows");
+        std::fs::create_dir_all(&wf_dir).unwrap();
+        std::fs::write(
+            wf_dir.join("actions.lock"),
+            "x".repeat((MAX_WORKFLOW_BYTES + 1) as usize),
+        )
+        .unwrap();
+        let lock = ActionsLock::load(dir.path());
+        assert!(lock.pins.is_empty());
+        // read_capped_string recusa diretório (não-arquivo regular).
+        assert!(read_capped_string(&wf_dir, MAX_WORKFLOW_BYTES).is_err());
     }
 }

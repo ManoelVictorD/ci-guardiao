@@ -40,8 +40,8 @@ fn workflow_path(repo: &Path, file: &str) -> Result<PathBuf, String> {
 }
 
 fn read_lines(path: &Path) -> Result<Vec<String>, String> {
-    let raw = std::fs::read_to_string(path)
-        .map_err(|e| format!("não consegui ler {}: {e}", path.display()))?;
+    // Gap 4.3: reler o workflow na correção com o mesmo teto da varredura.
+    let raw = crate::scanner::read_capped_string(path, crate::scanner::MAX_WORKFLOW_BYTES)?;
     Ok(raw.lines().map(str::to_string).collect())
 }
 
@@ -56,10 +56,27 @@ fn write_lines(path: &Path, lines: &[String]) -> Result<(), String> {
 /// Sem isto, um valor vindo do workflow (ex.: `owner/repo@ref` com
 /// `../` ou caracteres de controle) seria interpolado cru na URL.
 fn is_valid_github_name(s: &str) -> bool {
+    // Gap 4.6: "." e ".." passavam e montavam URL com travessia de caminho.
     !s.is_empty()
+        && s != "."
+        && s != ".."
+        && !s.starts_with('.')
         && s.len() <= 100
         && s.chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.')
+}
+
+/// Separa `owner/repo[/subpath]` — o repositório são os DOIS primeiros
+/// segmentos (gap 4.6: action de subpath como
+/// `github/codeql-action/upload-sarif@v4` nunca resolvia o SHA).
+fn split_owner_repo(action: &str) -> Option<(&str, &str)> {
+    let mut parts = action.split('/');
+    let owner = parts.next()?;
+    let repo = parts.next()?;
+    if owner.is_empty() || repo.is_empty() {
+        return None;
+    }
+    Some((owner, repo))
 }
 
 /// Resolve o SHA de `owner/repo@ref` (API pública, com fallback offline).
@@ -143,13 +160,18 @@ fn fix_pin_sha(repo: &Path, finding: &Finding) -> Result<String, String> {
     )?;
     let action = caps[2].to_string();
     let tag = caps[3].to_string();
-    let (owner, name) = action
-        .split_once('/')
-        .ok_or("action sem `dono/nome` — não sei resolver o SHA")?;
+    if action.starts_with("docker://") {
+        return Err(
+            "action Docker sem digest: fixe a imagem pelo digest (`docker://imagem@sha256:<digest>`) conferindo o digest no registro oficial — a correção automática não resolve digest de imagem."
+                .to_string(),
+        );
+    }
+    let (owner, name) =
+        split_owner_repo(&action).ok_or("action sem `dono/nome` — não sei resolver o SHA")?;
     // CG-007: action comprometida — só fixa SHA de versão posterior ao
     // incidente; a tabela embutida só tem versões seguras.
-    if compromised(&action).is_some() {
-        let sha = known_sha(&action, &tag).ok_or_else(|| {
+    if compromised(&format!("{owner}/{name}")).is_some() {
+        let sha = known_sha(&format!("{owner}/{name}"), &tag).ok_or_else(|| {
             format!(
                 "{action} foi comprometida em mar/2025 e a tag @{tag} não está na tabela de versões seguras. Use uma versão posterior ao incidente com SHA verificado no repositório oficial."
             )
@@ -191,6 +213,13 @@ fn fix_pull_request_target(repo: &Path, finding: &Finding) -> Result<String, Str
 }
 
 fn fix_permissions_block(repo: &Path, finding: &Finding) -> Result<String, String> {
+    // Achado de job (snippet "job <nome>: permissions: ...") corrige o
+    // bloco DO JOB — nunca o do topo (gap 4.4).
+    if let Some(rest) = finding.snippet.strip_prefix("job ") {
+        if let Some((job_name, _)) = rest.split_once(": permissions") {
+            return fix_job_permissions_block(repo, finding, job_name.trim());
+        }
+    }
     let path = workflow_path(repo, &finding.file)?;
     let mut lines = read_lines(&path)?;
     // Localiza o `permissions:` do topo (indentação 0).
@@ -215,6 +244,61 @@ fn fix_permissions_block(repo: &Path, finding: &Finding) -> Result<String, Strin
     lines.splice(start..end, replacement);
     write_lines(&path, &lines)?;
     Ok("permissões do topo reduzidas para `contents: read`. Confira se algum job precisa de permissão extra e declare-a no job, com o menor escopo.".to_string())
+}
+
+/// Reduz o `permissions:` de UM job para `contents: read`, preservando a
+/// indentação. Localiza o job pela chave e o bloco dentro dele.
+fn fix_job_permissions_block(
+    repo: &Path,
+    finding: &Finding,
+    job_name: &str,
+) -> Result<String, String> {
+    let path = workflow_path(repo, &finding.file)?;
+    let mut lines = read_lines(&path)?;
+    let job_key = format!("{job_name}:");
+    let job_idx = lines
+        .iter()
+        .position(|l| l.trim() == job_key)
+        .ok_or("job do achado não encontrado — o arquivo mudou desde a varredura")?;
+    let job_indent = indent_of(&lines[job_idx]).len();
+    // Bloco permissions dentro do job (antes do próximo job de mesma indentação).
+    let mut perm_idx: Option<usize> = None;
+    for (i, l) in lines.iter().enumerate().skip(job_idx + 1) {
+        if l.trim().is_empty() {
+            continue;
+        }
+        let ind = indent_of(l).len();
+        if ind <= job_indent {
+            break;
+        }
+        if l.trim_start().starts_with("permissions:") {
+            perm_idx = Some(i);
+            break;
+        }
+    }
+    let start = perm_idx.ok_or("bloco `permissions:` do job não encontrado — re-escaneie")?;
+    let perm_indent = indent_of(&lines[start]);
+    let mut end = start + 1;
+    while end < lines.len() {
+        let l = &lines[end];
+        if l.trim().is_empty() {
+            end += 1;
+            continue;
+        }
+        if indent_of(l).len() <= perm_indent.len() {
+            break;
+        }
+        end += 1;
+    }
+    let replacement = vec![
+        format!("{perm_indent}permissions:"),
+        format!("{perm_indent}  contents: read"),
+    ];
+    lines.splice(start..end, replacement);
+    write_lines(&path, &lines)?;
+    Ok(format!(
+        "permissões do job `{job_name}` reduzidas para `contents: read`. Confira se ele precisa de algum escopo extra e declare só esse escopo."
+    ))
 }
 
 fn fix_missing_permissions(repo: &Path, finding: &Finding) -> Result<String, String> {
@@ -436,15 +520,37 @@ fn fix_interpolation(repo: &Path, finding: &Finding) -> Result<String, String> {
 }
 
 fn fix_actions_lock(repo: &Path, _finding: &Finding) -> Result<String, String> {
-    let output = std::process::Command::new("gh")
+    // Gap 4.6: timeout no comando — `gh` travado (rede/auth) não pode
+    // travar o app para sempre.
+    let mut child = std::process::Command::new("gh")
         .args(["actions-lock"])
         .current_dir(repo)
-        .output()
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
         .map_err(|e| {
             format!(
                 "o `gh` (GitHub CLI) não está instalado ou não rodou ({e}). Gere o lockfile manualmente: `gh actions-lock` na raiz do repositório."
             )
         })?;
+    let deadline = std::time::Instant::now() + Duration::from_secs(120);
+    let output = loop {
+        match child.try_wait() {
+            Ok(Some(_)) => break child.wait_with_output().map_err(|e| e.to_string())?,
+            Ok(None) => {
+                if std::time::Instant::now() >= deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(
+                        "`gh actions-lock` passou de 120 s e foi encerrado. Rode manualmente na raiz do repositório e confira a autenticação do `gh`."
+                            .to_string(),
+                    );
+                }
+                std::thread::sleep(Duration::from_millis(200));
+            }
+            Err(e) => return Err(format!("falha aguardando o `gh actions-lock`: {e}")),
+        }
+    };
     if output.status.success() {
         Ok("`actions.lock` gerado com `gh actions-lock` (commit exato de cada action, inclusive transitivas).".to_string())
     } else {
@@ -673,5 +779,70 @@ mod tests {
         let out = apply_fix(dir.path(), &f);
         assert!(!out.applied);
         assert!(out.message.contains("não tem correção automática"));
+    }
+    #[test]
+    fn nome_github_rejeita_ponto_e_ponto_ponto() {
+        assert!(!is_valid_github_name("."));
+        assert!(!is_valid_github_name(".."));
+        assert!(!is_valid_github_name(".hidden"));
+        assert!(is_valid_github_name("actions"));
+        assert!(is_valid_github_name("codeql-action"));
+        assert_eq!(
+            split_owner_repo("github/codeql-action/upload-sarif"),
+            Some(("github", "codeql-action"))
+        );
+        assert_eq!(split_owner_repo("sem-barra"), None);
+    }
+
+    #[test]
+    fn corrige_action_de_subpath_pela_tabela_offline() {
+        // Gap 4.6: github/codeql-action/upload-sarif@v4 está na tabela
+        // pelo repositório (github/codeql-action) — a correção tem que
+        // resolver o SHA e preservar o subpath no uses:.
+        let raw = "name: CI\non: [push]\npermissions:\n  contents: read\njobs:\n  t:\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps:\n      - uses: github/codeql-action/upload-sarif@v4\n";
+        let (dir, path) = repo_with(raw);
+        let f = findings_of(raw)
+            .into_iter()
+            .find(|f| f.rule_id == "CG-001")
+            .unwrap();
+        let out = apply_fix(dir.path(), &f);
+        assert!(out.applied, "correção falhou: {}", out.message);
+        let after = fs::read_to_string(&path).unwrap();
+        // SHA resolvido (API ou tabela) com subpath preservado e tag em comentário.
+        assert!(
+            after.contains("github/codeql-action/upload-sarif@"),
+            "{after}"
+        );
+        assert!(after.contains(" # v4"), "{after}");
+        assert!(!after.contains("upload-sarif@v4"), "{after}");
+    }
+
+    #[test]
+    fn corrige_permissoes_excessivas_do_job_sem_tocar_no_topo() {
+        let raw = "name: CI\non: [push]\npermissions:\n  contents: read\njobs:\n  t:\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    permissions:\n      contents: write\n      pull-requests: write\n      issues: write\n    steps:\n      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09\n";
+        let (dir, path) = repo_with(raw);
+        let f = findings_of(raw)
+            .into_iter()
+            .find(|f| f.rule_id == "CG-003")
+            .unwrap();
+        let out = apply_fix(dir.path(), &f);
+        assert!(out.applied, "{}", out.message);
+        let after = fs::read_to_string(&path).unwrap();
+        assert!(!after.contains("pull-requests: write"), "{after}");
+        assert_eq!(after.matches("contents: read").count(), 2, "{after}");
+        assert!(serde_norway::from_str::<Value>(&after).is_ok());
+    }
+
+    #[test]
+    fn docker_sem_digest_tem_orientacao_clara() {
+        let raw = "name: CI\non: [push]\npermissions:\n  contents: read\njobs:\n  t:\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps:\n      - uses: docker://alpine:3.20\n";
+        let (dir, _path) = repo_with(raw);
+        let f = findings_of(raw)
+            .into_iter()
+            .find(|f| f.rule_id == "CG-001")
+            .unwrap();
+        let out = apply_fix(dir.path(), &f);
+        assert!(!out.applied);
+        assert!(out.message.contains("digest"), "{}", out.message);
     }
 }

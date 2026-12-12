@@ -113,3 +113,31 @@ Nenhuma. Nenhum item obrigatório em NÃO PASSA nesta versão.
 
 - **URL:** https://canarytokens.com/static/feedback/stuff/qejwi4cq3ezxqtv9tmy9byr32/submit.aspx — alerta para victorduarterabelo@gmail.com. Tipo URL (nunca credencial): se a URL for acessada, um alerta vai para o e-mail de monitoramento.
 - **Nunca canary do tipo credencial:** tripularia o A1 (Gitleaks) e enfraqueceria a detecção de segredos reais.
+
+## Correções — auditoria 12/12, passadas 3/4 (frente 1, subconjunto B)
+
+- **Gap 4.1 (bloqueante):** cada varredura substitui o estado inteiro
+  (achados da varredura anterior são apagados; raiz e achados sob os mesmos
+  locks nas correções) — achado de um repositório nunca é aplicado em outro.
+- **Gap 4.2 (importante):** exemplo em pasta temporária aleatória com criação
+  exclusiva e arquivos `create_new` (sem seguir symlink pré-plantado), 0700
+  no Unix.
+- **Gap 4.3 (importante):** `actions.lock` e a releitura do workflow na
+  correção respeitam o teto de 1 MB, recusam não-arquivo regular (FIFO) e
+  leem no máximo teto+1 bytes.
+- **Gap 4.4 (importante):** contextos case-insensitive (`GITHUB.EVENT...`,
+  `SECRETS.X`); segredo literal em comentário e ao lado de referência é
+  achado; `docker://imagem:tag` sem digest é CG-001; permissões de job em
+  mapa com 3+ escopos de escrita são CG-003 (write pontual no job é menor
+  privilégio e não é achado — sinalizar todo write de job puniria o padrão
+  certo e quebraria o dogfooding; decisão registrada aqui).
+- **Gap 4.5 (melhoria):** mascaramento cobre `sk-proj-`/`sk-ant-`, `glpat-`,
+  `AIza...`, `Bearer ...` e genérico `chave=valor` (referência
+  `${{ secrets.X }}` continua visível); snippet truncado a 300 caracteres;
+  cerca do relatório Markdown maior que qualquer sequência de crases do
+  snippet; histórico do localStorage validado por forma.
+- **Gap 4.6 (melhoria):** fixer resolve action de subpath pelo repositório
+  (dois primeiros segmentos), rejeita `.`/`..` como owner/repo/tag e o
+  `gh actions-lock` tem timeout de 120 s. Correção de permissões de job
+  edita o bloco do job, nunca o do topo.
+- Os 36 alertas Scorecard seguem como decisão documentada (não são gap novo).

@@ -57,9 +57,16 @@ export function buildMarkdownReport(result: ScanResult): string {
       lines.push(f.description);
       lines.push("");
       if (f.snippet) {
-        lines.push("```yaml");
+        // Cerca maior que qualquer sequência de crases do snippet
+        // (gap 4.5): ``` dentro do trecho não quebra o Markdown.
+        const longestRun = Math.max(
+          0,
+          ...(f.snippet.match(/`+/g) ?? []).map((run) => run.length),
+        );
+        const fence = "`".repeat(Math.max(3, longestRun + 1));
+        lines.push(`${fence}yaml`);
         lines.push(f.snippet);
-        lines.push("```");
+        lines.push(fence);
         lines.push("");
       }
       lines.push(`**Como corrigir:** ${f.guidance}`);

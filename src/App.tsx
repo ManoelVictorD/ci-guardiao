@@ -20,12 +20,28 @@ import { SEVERITY_LABEL } from "./lib/types";
 const HISTORY_KEY = "ci-guardiao:history";
 const HISTORY_MAX = 10;
 
+function isHistoryEntry(value: unknown): value is ScanHistoryEntry {
+  if (value === null || typeof value !== "object") return false;
+  const entry = value as Record<string, unknown>;
+  return (
+    typeof entry.path === "string" &&
+    typeof entry.score === "number" &&
+    Number.isFinite(entry.score) &&
+    typeof entry.grade === "string" &&
+    typeof entry.findings === "number" &&
+    Number.isFinite(entry.findings) &&
+    typeof entry.at === "string"
+  );
+}
+
 function loadHistory(): ScanHistoryEntry[] {
   try {
     const raw = localStorage.getItem(HISTORY_KEY);
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as ScanHistoryEntry[]) : [];
+    // Validação de forma (auditoria 12/12): entrada adulterada (null,
+    // tipos errados) é descartada em vez de quebrar saveHistory/render.
+    return Array.isArray(parsed) ? parsed.filter(isHistoryEntry) : [];
   } catch {
     return [];
   }

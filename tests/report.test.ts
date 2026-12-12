@@ -78,3 +78,13 @@ describe("buildJsonReport", () => {
     expect(parsed.findings[0].rule_id).toBe("CG-001");
   });
 });
+
+describe("auditoria 12/12 passadas 3/4 — cerca do Markdown (gap 4.5)", () => {
+  it("snippet com ``` não quebra a cerca do relatório", () => {
+    const md = buildMarkdownReport(
+      result([finding({ snippet: "run: echo ```\nmalicioso" })]),
+    );
+    expect(md).toContain("````yaml");
+    expect(md).toContain("\n````\n");
+  });
+});
