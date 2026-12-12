@@ -62,7 +62,7 @@ fn scan_repo(path: String, state: State<AppState>) -> Result<ScanResult, String>
         findings,
         scanned_at: ci_guardiao::timestamp::now_rfc3339_utc(),
     };
-    Ok(remember(&*state, &path, result))
+    Ok(remember(&state, &path, result))
 }
 
 fn apply_fix_in(state: &AppState, id: &str) -> Result<FixOutcome, String> {
@@ -86,7 +86,7 @@ fn apply_fix_in(state: &AppState, id: &str) -> Result<FixOutcome, String> {
 
 #[tauri::command]
 fn apply_fix(id: String, state: State<AppState>) -> Result<FixOutcome, String> {
-    apply_fix_in(&*state, &id)
+    apply_fix_in(&state, &id)
 }
 
 fn apply_all_fixes_in(state: &AppState) -> Result<Vec<FixOutcome>, String> {
@@ -121,7 +121,7 @@ fn apply_all_fixes_in(state: &AppState) -> Result<Vec<FixOutcome>, String> {
 
 #[tauri::command]
 fn apply_all_fixes(state: State<AppState>) -> Result<Vec<FixOutcome>, String> {
-    apply_all_fixes_in(&*state)
+    apply_all_fixes_in(&state)
 }
 
 /// Cria a pasta do exemplo num diretório temporário ALEATÓRIO e exclusivo.
