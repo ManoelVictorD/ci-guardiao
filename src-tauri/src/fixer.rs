@@ -155,17 +155,19 @@ fn fix_pin_sha(repo: &Path, finding: &Finding) -> Result<String, String> {
         .get(idx)
         .ok_or("linha do achado fora do arquivo")?
         .clone();
-    let caps = USES_LINE_RE.captures(&line).ok_or(
-        "a linha não tem mais um `uses:` no formato esperado — o arquivo mudou desde a varredura",
-    )?;
-    let action = caps[2].to_string();
-    let tag = caps[3].to_string();
-    if action.starts_with("docker://") {
+    // Docker não tem `@tag` no formato de action — a checagem vem antes da
+    // regex de `uses:` para a orientação ser a certa (gap 4.6).
+    if line.contains("uses: docker://") {
         return Err(
             "action Docker sem digest: fixe a imagem pelo digest (`docker://imagem@sha256:<digest>`) conferindo o digest no registro oficial — a correção automática não resolve digest de imagem."
                 .to_string(),
         );
     }
+    let caps = USES_LINE_RE.captures(&line).ok_or(
+        "a linha não tem mais um `uses:` no formato esperado — o arquivo mudou desde a varredura",
+    )?;
+    let action = caps[2].to_string();
+    let tag = caps[3].to_string();
     let (owner, name) =
         split_owner_repo(&action).ok_or("action sem `dono/nome` — não sei resolver o SHA")?;
     // CG-007: action comprometida — só fixa SHA de versão posterior ao
