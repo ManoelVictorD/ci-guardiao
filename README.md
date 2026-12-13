@@ -110,3 +110,9 @@ Os testes de integração geram os fixtures em tempo de execução num diretóri
 ## Licença
 
 MIT — ver [`LICENSE`](LICENSE).
+
+## Canário de detecção (A49)
+
+Este repositório tem um canário de detecção (tripwire) plantado: https://canarytokens.com/static/feedback/stuff/qejwi4cq3ezxqtv9tmy9byr32/submit.aspx
+
+Se essa URL for acessada, um alerta é disparado para o mantenedor — é o alarme de que alguém está sondando o repositório. Não acesse a URL do canário.
