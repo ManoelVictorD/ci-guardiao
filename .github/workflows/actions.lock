@@ -75,11 +75,6 @@ dependencies:
         commit: 'sha1-49933ea5288caeca8642d1e84afbd3f7d6820020'
         owner_id: 44036562
         repo_id: 189476904
-    'actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020':
-        ref: 'v4'
-        commit: 'sha1-49933ea5288caeca8642d1e84afbd3f7d6820020'
-        owner_id: 44036562
-        repo_id: 189476904
     'dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31':
         ref: 'v1'
         commit: 'sha1-d915a31d3cb64096b97269d1c7dd6373c82e7d31'
