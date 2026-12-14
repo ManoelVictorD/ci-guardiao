@@ -62,37 +62,24 @@ e corrige em 1 clique o que tem correção automática segura.
 **Nota:** 100 − (25 por Crítica, 12 por Alta, 6 por Média, 3 por Baixa),
 com piso em 0. Conceito: A ≥ 90, B ≥ 75, C ≥ 60, D ≥ 40, F < 40.
 
-## Pin: SHA ou lockfile (CG-001/CG-007) — lição da primeira run do CI
+## Pin: SHA + lockfile (CG-001/CG-007) — corrigido na auditoria quíntupla 14/12/2026
 
-O pin de uma action tem duas formas válidas, e o Guardião aceita as duas:
+O pin deste repositório é duplo: **SHA completo no `uses:`** (A17) **e**
+o mesmo commit registrado no `actions.lock` (A34) — o padrão dos demais
+repos, com CI verde. A lição original da primeira run (run 48244798772,
+"invalid lockfile pin") foi reavaliada: o lockfile daquela run era
+malformado (chaves com subpath e sem arestas transitivas — ver formato
+abaixo); SHA+lockfile em si não é rejeitado. Até 14/12/2026 este repo
+usava tags + lockfile, o que deixava 37 `uses:` sem SHA (achado
+confirmado da auditoria, alertas Scorecard Pinned-Dependencies abertos);
+a correção pinou os 37 pelos commits que o próprio lockfile já travava
+para cada tag, sem trocar nenhum commit executado.
 
-- **SHA fixo no `uses:`** (`actions/checkout@fbc6f39…`) — vale quando o
-  repositório NÃO tem `actions.lock`.
-- **Tag no `uses:` + commit travado no `actions.lock`** — vale quando o
-  repositório TEM lockfile. O runner executa o commit travado, mesmo que
-  a tag se mova depois.
-
-As duas formas NÃO se misturam: um `uses:` com SHA num repositório com
-lockfile é rejeitado pelo runner no "Set up job" (`Unable to resolve
-action …: invalid lockfile pin`). Foi o que aconteceu na primeira run do
-CI deste projeto (run 48244798772 — todos os jobs falharam no setup):
-o lockfile tinha sido escrito à mão com chaves de SHA. A correção foi
-trocar os workflows para tags e as chaves do lockfile para tags, e o
-scanner e o corretor foram atualizados na mesma passada para entender o
-lockfile (CG-001/CG-007 só disparam sem SHA E sem cobertura no
-lockfile; com lockfile, a correção do CG-001 regenera o lockfile em vez
-de fixar SHA).
-
-**zizmor e o lockfile:** o zizmor 1.33.1 ainda sinaliza tags cobertas
-pelo lockfile como `unpinned-uses` (testado com um lockfile no formato
-documentado — o suporte a lockfile é experimental). Por isso o repo tem
-`zizmor.yml` com a política `unpinned-uses: "*": ref-pin` (qualquer
-referência vale) e a obrigação do pin fica com o lockfile, verificado
-pelo job `actions-lock` (`gh actions-lock --verify`). O job do zizmor
-no CI audita a raiz do repo (`.`) para cobrir também o `dependabot.yml`
-(ex.: `dependabot-cooldown`: cada entrada do Dependabot tem
-`cooldown: default-days: 7`, para uma versão recém-lançada ter 7 dias
-para provar que não foi revogada antes de virar PR).
+**zizmor e o lockfile:** com SHA em todo `uses:`, o `zizmor.yml` define
+`unpinned-uses: "*": hash-pin` — tag volta a reprovar (regressão A69).
+O job do zizmor no CI audita a raiz do repo para cobrir o
+`dependabot.yml`; as entradas do Dependabot têm
+`cooldown: default-days: 7` (achado `dependabot-cooldown` do zizmor).
 
 **Formato do lockfile (armadilhas encontradas na prática):**
 - Chave sempre `OWNER/REPO@REF` (2 segmentos): subpath (`github/codeql-action/upload-sarif`) NÃO entra na chave nem na lista de workflows — a entrada é `github/codeql-action@v4` (o pin é do repositório+commit; o subpath é parte do `uses:`). Uma chave com subpath deixa o lockfile ilegível e a run falha no startup com 0 jobs.

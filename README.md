@@ -83,7 +83,7 @@ Os testes de integração geram os fixtures em tempo de execução num diretóri
 
 ## Segurança
 
-- CI com Gitleaks (histórico completo), `npm audit` + `cargo audit` (bloqueantes em HIGH/CRITICAL), Semgrep (SAST, ERROR bloqueia, SARIF no code scanning), Trivy, zizmor (auditoria dos próprios workflows) e verificação do `actions.lock` — todos bloqueantes, pin pelo workflow lockfile (tags + commits travados), permissões mínimas. O workflow de release (tag `v*.*.*`) publica os instaladores com SBOM (SPDX) por SO e proveniência SLSA atestada.
+- CI com Gitleaks (histórico completo), `npm audit` + `cargo audit` (bloqueantes em HIGH/CRITICAL), Semgrep (SAST, ERROR bloqueia, SARIF no code scanning), Trivy, zizmor (auditoria dos próprios workflows) e verificação do `actions.lock` — todos bloqueantes, pin por SHA completo (A17) + workflow lockfile (A34), permissões mínimas. O workflow de release (tag `v*.*.*`) publica os instaladores com SBOM (SPDX) por SO e proveniência SLSA atestada.
 - Dependabot alerts + security updates, secret scanning + push protection habilitados no repositório (após a criação — ver `THREAT-MODEL.md`).
 - Modelo de ameaças: [`THREAT-MODEL.md`](THREAT-MODEL.md). Arquitetura: [`docs/architecture.md`](docs/architecture.md).
 - Para reportar uma vulnerabilidade, ver [`SECURITY.md`](SECURITY.md).
@@ -116,3 +116,6 @@ MIT — ver [`LICENSE`](LICENSE).
 Este repositório tem um canário de detecção (tripwire) plantado: https://canarytokens.com/static/feedback/stuff/qejwi4cq3ezxqtv9tmy9byr32/submit.aspx
 
 Se essa URL for acessada, um alerta é disparado para o mantenedor — é o alarme de que alguém está sondando o repositório. Não acesse a URL do canário.
+
+
+Matriz de camadas de testes (baseline A65): [docs/MATRIZ-TESTES.md](docs/MATRIZ-TESTES.md).
