@@ -5,12 +5,12 @@
 #
 # Uso: bash scripts/setup-env.sh
 #   - instala as dependências de sistema do Tauri (Debian/Ubuntu; pede sudo)
-#   - instala o Node.js 24.23.0 em ~/workspace/tools (se ainda não existir)
+#   - instala o Node.js 24.24.0 em ~/workspace/tools (se ainda não existir)
 #   - verifica Rust, Node e gh CLI
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-NODE_VERSION="24.23.0"
+NODE_VERSION="24.24.0"
 NODE_DIR="$HOME/workspace/tools/node-v${NODE_VERSION}-linux-x64"
 
 echo "== ci-guardiao: setup do ambiente =="
@@ -29,6 +29,11 @@ else
   mkdir -p "$HOME/workspace/tools"
   cd "$HOME/workspace/tools"
   curl -sO "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz"
+  # Integridade (A32/A36): SHA256 oficial antes de extrair; divergência
+  # falha fechado e nada é instalado.
+  curl -sL -o SHASUMS256.txt "https://nodejs.org/dist/v${NODE_VERSION}/SHASUMS256.txt"
+  grep " node-v${NODE_VERSION}-linux-x64.tar.xz$" SHASUMS256.txt | sha256sum -c -
+  rm -f SHASUMS256.txt
   tar --no-same-owner -xf "node-v${NODE_VERSION}-linux-x64.tar.xz"
   rm -f "node-v${NODE_VERSION}-linux-x64.tar.xz"
   echo "[ok] node: $($NODE_DIR/bin/node --version)"
@@ -53,4 +58,4 @@ fi
 echo ""
 echo "Ambiente pronto. Para desenvolver:"
 echo "  export PATH=\"$NODE_DIR/bin:\$PATH\""
-echo "  cd $REPO_DIR && npm install && npm run tauri dev"
+echo "  cd $REPO_DIR && npm ci && npm run tauri dev"

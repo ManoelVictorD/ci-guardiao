@@ -176,7 +176,7 @@ pt-BR foram escritos do zero para este projeto.
 ## Como reproduzir o ambiente
 
 ```bash
-bash scripts/setup-env.sh   # Rust, Node 24.23.0, gh, libs do Tauri
+bash scripts/setup-env.sh   # Rust, Node 24.24.0, gh, libs do Tauri
 npm install                 # dependências do front-end (lockfile)
 npm run tauri dev           # dev (front em http://localhost:1420)
 npm run tauri build         # build de produção + instaladores
