@@ -77,7 +77,7 @@ jobs:
         run: npx tsc -b --noEmit
 
       - name: Testes front-end (Vitest)
-        run: npm test
+        run: npm run test:coverage
 
       - name: Build do front-end
         run: npm run build
@@ -386,3 +386,30 @@ jobs:
           name: instaladores-${{ matrix.os }}
           path: src-tauri/target/release/bundle/
           if-no-files-found: error
+
+  performance-budget:
+    name: Performance budget (bytes + load, piso A86)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.24.0
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Confirmar Chrome pré-instalado no runner
+        run: |
+          command -v google-chrome || command -v chromium || command -v chromium-browser || { echo "Chrome/Chromium não encontrado no runner"; exit 1; }
+
+      - name: Build para performance budget
+        run: npm run build
+      - name: Performance budget (bytes + load)
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: npm run test:performance
+

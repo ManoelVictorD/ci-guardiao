@@ -10,6 +10,13 @@ export default defineConfig({
     strictPort: true,
   },
   test: {
+    coverage: {
+      provider: 'v8',
+      reporter: ['text', 'json-summary'],
+      include: ['src/lib/**', 'src/components/**'],
+      thresholds: { statements: 75, branches: 41, functions: 63, lines: 74 },
+    },
+    
     globals: true,
     environment: "jsdom",
     setupFiles: ["./tests/setup.ts"],
