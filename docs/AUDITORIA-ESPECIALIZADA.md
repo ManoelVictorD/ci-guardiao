@@ -23,3 +23,13 @@ Defeitos encontrados e corrigidos: (1) mobile — botão **Escanear cortado** na
 | AUD-09 cético independente | NÃO PASSA — aguardando cético independente | Outro agente re-audita do zero com a folha de contato |
 
 Testes: 14/14 antes, 16/16 depois.
+
+## AUD-09 — cético independente (17/12/2026, segunda verificação)
+Independência: agente diferente de quem auditou/corrigiu AUD-01..08; fonte viva conferida antes da leitura deste documento (tarball do HEAD remoto `99bd474d51aa4b23810fb4007ea82213a9e73a3a`, captura própria nos 3 viewports quando há UI, suíte rodada, folha de contato desktop/mobile olhada procurando gêmeo/arquétipo repetido).
+Tentativas de refutação:
+- AUD-02 captura própria 3 viewports: overflowX=0, console 0, botão Escanear íntegro no mobile (corte anterior não reproduz)
+- AUD-01 folha de contato: guardião verde/escudo próprio, sem gêmeo
+- AUD-06/07 suíte: 1 timeout sob paralelismo de vários lotes (ENOSPC transitório no mesmo período); reexecução sequencial 16/16 verdes — falha de ambiente, não do código
+- AUD-05 sem innerHTML na varredura de src
+Nenhuma refutação prosperou: cada PASSA/N/A de AUD-01..08 se sustenta na evidência própria do cético.
+| AUD-09 cético independente | PASSA | Tentativas de refutação registradas acima; folha de contato olhada; independência registrada |
