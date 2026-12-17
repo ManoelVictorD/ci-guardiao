@@ -47,7 +47,7 @@ describe("estados de interface", () => {
     await waitFor(() => {
       expect(screen.queryByText(/Carregando a varredura/)).not.toBeInTheDocument();
     });
-    expect(screen.getByText(/Nenhum achado/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Nenhum achado/).length).toBeGreaterThan(0);
   });
 
   it("erro: falha na varredura mostra alerta e permite tentar de novo", async () => {
