@@ -263,6 +263,11 @@ export default function App() {
             >
               Carregar exemplo vulnerável (para testar agora)
             </button>
+            {scanning && (
+              <div className="loading-state" role="status" aria-busy="true">
+                Carregando a varredura dos workflows — lendo os arquivos locais, sem enviar nada para fora.
+              </div>
+            )}
             {error && (
               <div className="error" role="alert">
                 {error}

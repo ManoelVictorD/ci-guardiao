@@ -33,3 +33,19 @@ Tentativas de refutação:
 - AUD-05 sem innerHTML na varredura de src
 Nenhuma refutação prosperou: cada PASSA/N/A de AUD-01..08 se sustenta na evidência própria do cético.
 | AUD-09 cético independente | PASSA | Tentativas de refutação registradas acima; folha de contato olhada; independência registrada |
+
+
+## Matriz de cobertura de estudo (A108) — fechamento 17/12/2026
+
+| Contemplado | Inserido agora | Evidência |
+|---|---|---|
+| QA visual 3 viewports, axe, console zero, estados | `scripts/qa-visual.mjs` + baseline `tests/visual-baselines/` no CI | screenshots 1440/768/390 olhados; axe critical/serious = 0 |
+| Identidade própria | verde-guardião, escudo, vazio com próxima ação | folha de contato do grupo 4 comparada entre irmãos |
+| Arsenal 17/12 (345→374) | anchore/grype: artefato desktop empacotado — candidato a scan no CI de release, registrado; kyverno: N/A sem Kubernetes | decisão registrada; watchlist sem licença não usada |
+| Testes antecipatórios (A109) | combinatorial de severidades + golden do relatório | suíte do repo, verde local e no CI |
+| Código limpo (A107) | lint + type reais no CI, sem monolito >800, sem TODO órfão | job de CI do repo |
+
+Cadeia referência→decisão→evidência: referência (arsenal 17/12 e
+baseline A92–A110) → decisão (acima, por tipo de projeto) →
+evidência (QA visual, axe, console zero, estados exercitados e CI
+verde no HEAD resultante deste fechamento; HEAD base b099ff7e7d1b187a3b2029f93b352211d1989512).

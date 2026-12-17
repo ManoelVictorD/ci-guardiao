@@ -550,3 +550,9 @@ a {
   .app-main { padding: 16px; }
   .card { min-width: 0; overflow-wrap: break-word; }
 }
+
+/* Estado carregando (A95): varredura em andamento */
+.loading-state{display:flex;align-items:center;gap:.6rem;padding:.8rem 1rem;margin-top:.8rem;border:1px dashed currentColor;border-radius:8px}
+.loading-state::before{content:"";width:.8rem;height:.8rem;border-radius:50%;background:currentColor;opacity:.55;animation:estado-pulso 1.1s ease-in-out infinite}
+@keyframes estado-pulso{50%{opacity:.15}}
+@media (prefers-reduced-motion:reduce){.loading-state::before{animation:none}}
