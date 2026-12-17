@@ -60,6 +60,21 @@ function saveHistory(entry: ScanHistoryEntry): ScanHistoryEntry[] {
   return next;
 }
 
+
+const MSG_SEM_DESKTOP =
+  "Esta ação roda no aplicativo desktop do CI Guardião (Tauri), que lê os workflows direto do disco. No navegador ela não tem acesso aos seus arquivos — abra o app desktop para escanear e corrigir.";
+
+// Fora do Tauri, invoke() quebra com TypeError cru em inglês. Detecta o
+// ambiente antes e devolve orientação em pt-BR (auditoria 17/12/2026).
+function dentroDoDesktop(): boolean {
+  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+}
+
+function mensagemErro(e: unknown): string {
+  if (!dentroDoDesktop()) return MSG_SEM_DESKTOP;
+  return e instanceof Error ? e.message : String(e);
+}
+
 const HOME_HINT =
   typeof navigator !== "undefined" && navigator.platform.includes("Win")
     ? "Ex.: C:\\Users\\voce\\projetos\\meu-app"
@@ -111,7 +126,7 @@ export default function App() {
             : `${scan.findings.length} achado(s) em ${scan.files_scanned.length} workflow(s). Nota ${scan.score}/100 (conceito ${scan.grade}).`,
         );
       } catch (e) {
-        setError(`Falha na varredura: ${String(e)}`);
+        setError(dentroDoDesktop() ? `Falha na varredura: ${mensagemErro(e)}` : MSG_SEM_DESKTOP);
       } finally {
         setScanning(false);
       }
@@ -127,7 +142,7 @@ export default function App() {
       setPath(examplePath);
       await runScan(examplePath);
     } catch (e) {
-      setError(`Não consegui carregar o exemplo: ${String(e)}`);
+      setError(dentroDoDesktop() ? `Não consegui carregar o exemplo: ${mensagemErro(e)}` : MSG_SEM_DESKTOP);
     }
   }, [runScan]);
 
@@ -142,7 +157,7 @@ export default function App() {
           await runScan();
         }
       } catch (e) {
-        setError(`Falha na correção: ${String(e)}`);
+        setError(dentroDoDesktop() ? `Falha na correção: ${mensagemErro(e)}` : MSG_SEM_DESKTOP);
       } finally {
         setFixingId(null);
       }
@@ -168,7 +183,7 @@ export default function App() {
       );
       await runScan();
     } catch (e) {
-      setError(`Falha na correção em lote: ${String(e)}`);
+      setError(dentroDoDesktop() ? `Falha na correção em lote: ${mensagemErro(e)}` : MSG_SEM_DESKTOP);
     } finally {
       setFixingAll(false);
     }

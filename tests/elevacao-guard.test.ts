@@ -55,3 +55,21 @@ describe("elevação — pesos de severidade (mutante sobrevivente onda 11)", ()
     expect(severityWeight("low")).toBe(3);
   });
 });
+
+describe("auditoria especializada 17/12/2026 — regressões reais", () => {
+  it("grid principal não estoura no mobile (botão Escanear cortado)", () => {
+    const css = readFileSync(join(SRC, "index.css"), "utf8");
+    expect(css).toContain(".app-main > *");
+    expect(css).toContain("min-width: 0");
+    expect(css).toContain("@media (max-width: 560px)");
+  });
+});
+
+describe("auditoria especializada 17/12/2026 — fora do desktop", () => {
+  it("invoke sem Tauri não vaza TypeError cru (mensagem pt-BR do app desktop)", () => {
+    const app = readFileSync(join(SRC, "App.tsx"), "utf8");
+    expect(app).toContain("__TAURI_INTERNALS__");
+    expect(app).toContain("MSG_SEM_DESKTOP");
+    expect(app).not.toContain("String(e)}`");
+  });
+});
