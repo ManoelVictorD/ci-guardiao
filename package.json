@@ -2,7 +2,7 @@
   "dependencies": {
     "@tauri-apps/api": "2.13.0",
     "react": "19.2.1",
-    "react-dom": "19.2.1"
+    "react-dom": "19.3.1"
   },
   "description": "Auditoria local de workflows GitHub Actions em pt-BR, com correção em 1 clique — nada sai da sua máquina.",
   "devDependencies": {
@@ -13,7 +13,7 @@
     "@testing-library/react": "16.3.0",
     "@types/node": "24.19.4",
     "@types/react": "19.2.7",
-    "@types/react-dom": "19.2.3",
+    "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "5.1.2",
     "@vitest/coverage-v8": "5.1.2",
     "axe-core": "4.14.1",
