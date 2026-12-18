@@ -16,6 +16,9 @@ on:
   push:
     tags:
       - "v*.*.*"
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -63,7 +66,7 @@ jobs:
       # acima): a release é construída do zero, sem cache de runner.
 
       - name: Instalar dependências (npm)
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       - name: Build Tauri (instaladores)
         run: npm run tauri -- build

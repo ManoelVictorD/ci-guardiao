@@ -44,7 +44,9 @@
     "test:coverage": "vitest run --coverage",
     "test:mutation": "node scripts/mutation-check.mjs",
     "test:performance": "node scripts/performance-budget.mjs",
-    "test:qa-visual": "node scripts/qa-visual.mjs"
+    "test:qa-visual": "node scripts/qa-visual.mjs",
+    "teclado-check": "node scripts/teclado-check.mjs",
+    "format-check": "node scripts/format-check.mjs"
   },
   "type": "module",
   "version": "1.0.0"
