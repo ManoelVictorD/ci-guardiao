@@ -91,3 +91,5 @@ Evidência: alertas #85/#86/#87 relidos ao vivo antes da correção (open, inst�
 | AUD-07 Full stack | PASSA | CI completo no HEAD resultante exercita testes nos 3 SOs, build Tauri e SAST das duas linguagens. |
 | AUD-08 Arsenal aplicado | PASSA | Regras incorporadas: toda linguagem com código entra na matriz CodeQL com categoria própria; workflow desativado é falha a corrigir, nunca estado aceito. |
 | AUD-09 Cético | PASSA | Diff conferido arquivo a arquivo; alertas e estado do workflow relidos ao vivo; nenhum gate enfraquecido. |
+
+Adendo Frente F (mesma passada): a primeira análise JavaScript/TypeScript após reativar o CI abriu o alerta novo #88 (`js/file-system-race`, `scripts/format-check.mjs`: `statSync` antes de `readFileSync`, TOCTOU). Corrigido sem supressão: travessia por `Dirent` do `readdirSync`, symlink não seguido e leitura pelo descritor (`openSync` + `readFileSync(fd)`), com `node scripts/format-check.mjs` verde local (56 arquivos). AUD-06/AUD-09 PASSA nesta ocorrência; fechamento do #88 confirmado pelo CI e pela API na mesma passada.

@@ -182,3 +182,5 @@ Evidência: alertas relidos ao vivo antes (open, commit antigo `d2835ac`) e `dis
 | AUD-07 Full stack | PASSA | CI completo no HEAD resultante, matriz de 3 SOs incluída. |
 | AUD-08 Arsenal aplicado | PASSA | Regras de cobertura total e CI sempre ativo incorporadas. |
 | AUD-09 Cético | PASSA | Diff, alertas e workflow conferidos ao vivo; nada enfraquecido. |
+
+Adendo Frente F (mesma passada): alerta novo #88 (`js/file-system-race` em `scripts/format-check.mjs`, TOCTOU `statSync` → `readFileSync`) aberto pela primeira análise JS após reativar o CI, corrigido sem supressão com `Dirent`, symlink não seguido e leitura por descritor; script verde local (56 arquivos). AUD-06/AUD-09 PASSA nesta ocorrência.
