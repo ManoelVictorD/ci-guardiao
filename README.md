@@ -6,6 +6,10 @@ O workflow de CI é a identidade mais privilegiada e menos vigiada do repositór
 
 O CI Guardião aponta a pasta de um repositório, varre `.github/workflows`, lista os achados em português claro (o que está errado, por que é perigoso, como corrigir) e corrige em 1 clique o que tem correção automática segura. **Nada sai da sua máquina.**
 
+## Captura de tela
+
+![Captura de tela da interface do projeto](tests/visual-baselines/desktop.png)
+
 ## A dor
 
 - Quem publica repositório no GitHub não quer ver segredo vazado pelo CI — mas revisar YAML à mão é lento, chato e ninguém faz.
