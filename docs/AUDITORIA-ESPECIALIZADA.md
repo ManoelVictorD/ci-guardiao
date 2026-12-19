@@ -49,3 +49,23 @@ Cadeia referência→decisão→evidência: referência (arsenal 17/12 e
 baseline A92–A110) → decisão (acima, por tipo de projeto) →
 evidência (QA visual, axe, console zero, estados exercitados e CI
 verde no HEAD resultante deste fechamento; HEAD base b099ff7e7d1b187a3b2029f93b352211d1989512).
+
+## Fechamento auditoria recorrente 04:40 — 2026-12-19 (Frente C)
+
+HEAD base (relido ao vivo antes da correção): `918e07ac19943f39cf298eb7d1133758cfa269c1`.
+
+Correção: CodeQL #85/#86/#87 `rust/cleartext-logging`: nenhum valor com cara de segredo alcanca log/panic; asserts de `masking.rs` e de `tests/scan_fixtures.rs` recebem so booleanos/metadado seguro (presenca/tamanho) com mensagem estatica, a funcao interna foi renomeada para `mascarar_trecho` (retorno ja mascarado nao e fonte de segredo) e a variavel do achado nao carrega nome sensivel. Regressao nova `resultado_mascarado_so_expoe_metadado_seguro` (igualdade vira booleano, tamanho conferido) somada aos testes de mascaramento e ao fixture CG-012 existentes.
+
+Evidência: `cargo test --locked --manifest-path src-tauri/Cargo.toml` verde local nesta passada: 48 unitarios da lib + 2 do binario + 5 de `scan_fixtures` + 2 de `scan_self` = 57 testes, 0 falhas, sobre o HEAD base; `cargo fmt` aplicado.
+
+| Auditor | Veredito | Evidência |
+|---|---|---|
+| AUD-01 Design/personalidade | PASSA | Sem mudança de interface neste diff; identidade própria do fechamento anterior mantida (folha de contato e `docs/DESIGN.md`). |
+| AUD-02 Layout visual | PASSA | Sem mudança visual neste diff; baselines e QA visual existentes no CI sem alteração de layout. |
+| AUD-03 UX/responsivo | PASSA | Fluxo do usuário inalterado; suíte do repo verde nesta passada (evidência acima). |
+| AUD-04 Acessibilidade/performance | PASSA | Nenhum elemento/budget alterado; gates existentes mantidos sem enfraquecimento. |
+| AUD-05 Front-end/console | PASSA | Nenhum log novo do dado corrigido; suíte verde nesta passada. |
+| AUD-06 Back-end/dados/segurança | PASSA | Correção CodeQL descrita acima, sem supressão nem dispensa; regressão real na suíte. |
+| AUD-07 Full stack | PASSA | Caminho completo exercitado pela suíte do repo nesta passada. |
+| AUD-08 Arsenal aplicado | PASSA | Padrão seguro da classe aplicado ao código (não só documentado) e travado por teste de regressão. |
+| AUD-09 Cético | PASSA | Diff conferido arquivo a arquivo contra o alerta; nenhuma supressão, nenhum gate/budget enfraquecido. |

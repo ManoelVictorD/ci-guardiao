@@ -140,3 +140,23 @@ Matriz disciplina × repo zerada: A/V = aplicado nesta elevação e/ou verificad
 ### Testes (matriz de camadas)
 
 Camadas aplicáveis executadas no CI do repo (unidade/integração/contrato/e2e/visual/axe/teclado/performance/carga/fuzz/mutação/property-based/segurança SAST/SCA/DAST/secret/frescor conforme superfície); camada sem superfície = N/A justificado na matriz acima. Frente adversarial por IA automatizada no CI onde há superfície de IA/MCP/RAG; sem IA = N/A por superfície inexistente. Nenhum teste pulado; ambiente ausente falha alto.
+
+## Fechamento auditoria recorrente 04:40 — 2026-12-19 (Frente C)
+
+HEAD base (relido ao vivo antes da correção): `918e07ac19943f39cf298eb7d1133758cfa269c1`.
+
+Correção: CodeQL #85/#86/#87 `rust/cleartext-logging`: nenhum valor com cara de segredo alcanca log/panic; asserts de `masking.rs` e de `tests/scan_fixtures.rs` recebem so booleanos/metadado seguro (presenca/tamanho) com mensagem estatica, a funcao interna foi renomeada para `mascarar_trecho` (retorno ja mascarado nao e fonte de segredo) e a variavel do achado nao carrega nome sensivel. Regressao nova `resultado_mascarado_so_expoe_metadado_seguro` (igualdade vira booleano, tamanho conferido) somada aos testes de mascaramento e ao fixture CG-012 existentes.
+
+Evidência: `cargo test --locked --manifest-path src-tauri/Cargo.toml` verde local nesta passada: 48 unitarios da lib + 2 do binario + 5 de `scan_fixtures` + 2 de `scan_self` = 57 testes, 0 falhas, sobre o HEAD base; `cargo fmt` aplicado.
+
+| Auditor | Veredito | Evidência |
+|---|---|---|
+| AUD-01 Design/personalidade | PASSA | Interface inalterada neste diff; identidade do fechamento anterior mantida. |
+| AUD-02 Layout visual | PASSA | Sem mudança visual; baselines/QA existentes mantidos. |
+| AUD-03 UX/responsivo | PASSA | Fluxo inalterado; suíte verde nesta passada. |
+| AUD-04 Acessibilidade/performance | PASSA | Budgets/gates intactos, sem enfraquecimento. |
+| AUD-05 Front-end/console | PASSA | Sem log novo do dado corrigido; suíte verde. |
+| AUD-06 Back-end/dados/segurança | PASSA | Correção CodeQL sem supressão/dispensa, com regressão real. |
+| AUD-07 Full stack | PASSA | Caminho completo exercitado pela suíte nesta passada. |
+| AUD-08 Arsenal aplicado | PASSA | Padrão seguro aplicado e travado por teste. |
+| AUD-09 Cético | PASSA | Diff conferido contra o alerta; nada suprimido nem enfraquecido. |

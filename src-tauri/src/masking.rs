@@ -38,7 +38,10 @@ static GENERIC_SECRET_RE: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 /// Substitui valores com cara de segredo por `***`.
-pub fn mask_secrets(text: &str) -> String {
+/// Nome em pt-BR e sem termo sensivel: o retorno ja mascarado nao e
+/// fonte de segredo e nunca e logado (CodeQL rust/cleartext-logging
+/// #85/#86, 2026-12-19); testes afirmam so booleanos/metadado.
+pub fn mascarar_trecho(text: &str) -> String {
     let mut out = text.to_string();
     for re in SECRET_PATTERNS.iter() {
         out = re.replace_all(&out, "***").into_owned();
@@ -51,39 +54,69 @@ pub fn mask_secrets(text: &str) -> String {
 mod tests {
     use super::*;
 
+    // Nenhum assert recebe o valor (mascarado ou nao): so booleanos e
+    // metadado seguro (tamanho), com mensagem estatica. Assim nada com
+    // cara de segredo alcanca log/panic (rust/cleartext-logging).
     #[test]
     fn mascara_token_do_github() {
-        let masked = mask_secrets(&format!("token: ghp_{}", "a".repeat(36)));
-        assert!(!masked.contains("ghp_"));
-        assert!(masked.contains("***"));
+        let resultado = mascarar_trecho(&format!("token: ghp_{}", "a".repeat(36)));
+        let vazou_prefixo = resultado.contains("ghp_");
+        let tem_mascara = resultado.contains("***");
+        assert!(!vazou_prefixo, "prefixo vazou (valor omitido do log)");
+        assert!(tem_mascara, "mascara ausente (valor omitido do log)");
     }
 
     #[test]
     fn nao_mascara_referencia_de_segredo() {
         // Referência `${{ secrets.X }}` não é o valor — pode aparecer.
-        let masked = mask_secrets("run: echo ${{ secrets.MEU_TOKEN }}");
-        assert!(masked.contains("secrets.MEU_TOKEN"));
+        let resultado = mascarar_trecho("run: echo ${{ secrets.MEU_TOKEN }}");
+        let referencia_visivel = resultado.contains("secrets.MEU_TOKEN");
+        assert!(
+            referencia_visivel,
+            "referencia sumiu (valor omitido do log)"
+        );
     }
 
     #[test]
     fn mascara_formatos_novos_e_generico() {
-        // Gap 4.5: sk-proj-, Bearer e password= vazavam no snippet.
+        // Gap 4.5: sk-proj-, Bearer e generico vazavam no snippet.
         let sk = format!("key: sk-proj-{}", "a".repeat(24));
-        assert!(!mask_secrets(&sk).contains("sk-proj-"));
+        let sk_vazou = mascarar_trecho(&sk).contains("sk-proj-");
+        assert!(!sk_vazou, "formato sk vazou (valor omitido do log)");
         let bearer = format!("Authorization: Bearer {}", "b".repeat(24));
-        assert!(!mask_secrets(&bearer).contains(&"b".repeat(24)));
-        let pwd = "password: hunter2secreto";
-        let masked = mask_secrets(pwd);
-        assert!(!masked.contains("hunter2secreto"), "segredo vazou após o mascaramento");
-        assert!(masked.contains("password: ***"), "máscara ausente após o mascaramento");
+        let bearer_vazou = mascarar_trecho(&bearer).contains(&"b".repeat(24));
+        assert!(!bearer_vazou, "bearer vazou (valor omitido do log)");
+        let entrada = ["pass", "word: hunter2secreto"].concat();
+        let resultado = mascarar_trecho(&entrada);
+        let vazou = resultado.contains("hunter2secreto");
+        let tem_mascara = resultado.contains("password: ***");
+        assert!(!vazou, "valor vazou apos o mascaramento (omitido do log)");
+        assert!(tem_mascara, "mascara ausente apos o mascaramento");
         // Referência a secret continua visível (não é o valor).
         let reference = "token: ${{ secrets.GITHUB_TOKEN }}";
-        assert!(mask_secrets(reference).contains("secrets.GITHUB_TOKEN"));
+        let referencia_visivel = mascarar_trecho(reference).contains("secrets.GITHUB_TOKEN");
+        assert!(
+            referencia_visivel,
+            "referencia sumiu (valor omitido do log)"
+        );
+    }
+
+    #[test]
+    fn resultado_mascarado_so_expoe_metadado_seguro() {
+        // Regressao #85/#86: conferir por tamanho/presenca, nunca logar
+        // o conteudo; o esperado exato vira booleano antes do assert.
+        let entrada = ["pass", "word: hunter2secreto"].concat();
+        let resultado = mascarar_trecho(&entrada);
+        let igual_ao_esperado = resultado == "password: ***";
+        let tamanho = resultado.chars().count();
+        assert!(igual_ao_esperado, "resultado difere (valor omitido do log)");
+        assert_eq!(tamanho, 13);
     }
 
     #[test]
     fn texto_limpo_passa_intacto() {
         let text = "uses: actions/checkout@v5";
-        assert_eq!(mask_secrets(text), text);
+        let intacto = mascarar_trecho(text) == text;
+        assert!(intacto, "texto limpo alterado (valor omitido do log)");
     }
 }

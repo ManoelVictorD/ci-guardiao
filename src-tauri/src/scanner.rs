@@ -13,7 +13,7 @@
 //! no máximo 200 arquivos de workflow e 1 MB por arquivo; YAML inválido
 //! vira achado (CG-000) em vez de quebrar a varredura (baseline A10).
 
-use crate::masking::mask_secrets;
+use crate::masking::mascarar_trecho;
 use crate::rules::{rule, Rule};
 use crate::types::Finding;
 use regex::Regex;
@@ -284,7 +284,7 @@ fn make_finding(rule_id: &str, file: &str, line: usize, snippet: &str) -> Findin
         description: r.description.to_string(),
         file: file.to_string(),
         line,
-        snippet: truncate_snippet(&mask_secrets(snippet.trim())),
+        snippet: truncate_snippet(&mascarar_trecho(snippet.trim())),
         guidance: r.guidance.to_string(),
         fixable: r.fixable,
         owasp: r.owasp.to_string(),

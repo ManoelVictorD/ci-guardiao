@@ -119,17 +119,17 @@ fn segredo_literal_e_mascarado_no_snippet() {
     );
     let dir = write_repo(&workflow, None);
     let (findings, _) = audit_repo(dir.path()).unwrap();
-    let secret = findings
+    let achado = findings
         .iter()
         .find(|f| f.rule_id == "CG-012")
         .expect("CG-012");
     // Sem imprimir o snippet: mesmo mascarado, valor com cara de
-    // segredo não vai para log (rust/cleartext-logging).
-    assert!(
-        !secret.snippet.contains("ghp_"),
-        "snippet vazou o segredo (valor omitido do log)"
-    );
-    assert!(secret.snippet.contains("***"));
+    // segredo não vai para log (rust/cleartext-logging #87). O assert
+    // recebe só booleanos e mensagem estática, nunca o conteúdo.
+    let vazou_prefixo = achado.snippet.contains("ghp_");
+    let tem_mascara = achado.snippet.contains("***");
+    assert!(!vazou_prefixo, "snippet vazou (valor omitido do log)");
+    assert!(tem_mascara, "mascara ausente (valor omitido do log)");
 }
 
 #[test]
