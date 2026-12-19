@@ -160,3 +160,25 @@ Evidência: `cargo test --locked --manifest-path src-tauri/Cargo.toml` verde loc
 | AUD-07 Full stack | PASSA | Caminho completo exercitado pela suíte nesta passada. |
 | AUD-08 Arsenal aplicado | PASSA | Padrão seguro aplicado e travado por teste. |
 | AUD-09 Cético | PASSA | Diff conferido contra o alerta; nada suprimido nem enfraquecido. |
+
+## Fechamento CodeQL — 2026-12-19 (Frente F)
+
+HEAD base (relido ao vivo antes da correção): `eba452adda26800c907a207e4e11ea1910a94764`.
+
+Causa raiz dupla: (1) cobertura de linguagem do CodeQL incompleta — código dos alertas #85/#86/#87 (`rust/cleartext-logging`, categoria `/language:rust`) já corrigido (Frente C), mas o job `codeql` só analisava `javascript-typescript`, então os alertas nunca viravam `fixed`; (2) workflow CI (id `446531165`) em `disabled_manually`, sem rodar desde 2026-12-18.
+
+Correção: matriz `language: [javascript-typescript, rust]`, `languages: ${{ matrix.language }}` no `init`, `category: "/language:${{ matrix.language }}"` no `analyze`, `security-extended`, autobuild, timeout, permissões e pins inalterados; Rust com libs de sistema do Tauri e toolchain estável condicionais (mesmos passos/pins do job `test`) para o autobuild compilar. Workflow CI reativado via API antes do push. Regras permanentes: toda linguagem com código no repo entra na matriz CodeQL com categoria própria; workflow desativado é falha a corrigir na mesma passada, nunca estado aceito nem rota para passar.
+
+Evidência: alertas relidos ao vivo antes (open, commit antigo `d2835ac`) e `disabled_manually` confirmado na API; diff só `ci.yml` + docs; CI verde no HEAD resultante (3 SOs Tauri incluídos) e os três alertas `fixed` na API confirmados na mesma passada (relatório da auditoria 04:40 de 2026-12-19).
+
+| Auditor | Veredito | Evidência |
+|---|---|---|
+| AUD-01 Design/personalidade | PASSA | Interface inalterada; identidade mantida. |
+| AUD-02 Layout visual | PASSA | Sem mudança visual; baselines intactos. |
+| AUD-03 UX/responsivo | PASSA | Fluxo inalterado. |
+| AUD-04 Acessibilidade/performance | PASSA | Budgets e gates intactos. |
+| AUD-05 Front-end/console | PASSA | Front-end inalterado; console-zero mantido. |
+| AUD-06 Back-end/dados/segurança | PASSA | CodeQL cobre TS/JS e Rust, CI reativado, sem supressão. |
+| AUD-07 Full stack | PASSA | CI completo no HEAD resultante, matriz de 3 SOs incluída. |
+| AUD-08 Arsenal aplicado | PASSA | Regras de cobertura total e CI sempre ativo incorporadas. |
+| AUD-09 Cético | PASSA | Diff, alertas e workflow conferidos ao vivo; nada enfraquecido. |

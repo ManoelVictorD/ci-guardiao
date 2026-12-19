@@ -69,3 +69,25 @@ Evidência: `cargo test --locked --manifest-path src-tauri/Cargo.toml` verde loc
 | AUD-07 Full stack | PASSA | Caminho completo exercitado pela suíte do repo nesta passada. |
 | AUD-08 Arsenal aplicado | PASSA | Padrão seguro da classe aplicado ao código (não só documentado) e travado por teste de regressão. |
 | AUD-09 Cético | PASSA | Diff conferido arquivo a arquivo contra o alerta; nenhuma supressão, nenhum gate/budget enfraquecido. |
+
+## Fechamento CodeQL — 2026-12-19 (Frente F)
+
+HEAD base (relido ao vivo antes da correção): `eba452adda26800c907a207e4e11ea1910a94764`.
+
+Causa raiz dupla: (1) cobertura de linguagem do CodeQL incompleta — o código dos alertas #85/#86/#87 (`rust/cleartext-logging`, categoria `/language:rust`) já estava corrigido (Frente C), mas o job `codeql` só analisava `javascript-typescript`; sem análise Rust no HEAD novo, o GitHub mantém os alertas abertos indefinidamente. (2) O workflow CI (id `446531165`) estava `disabled_manually` (última run em 2026-12-18, failure), então nem a análise existente rodava.
+
+Correção: job `codeql` em matriz `language: [javascript-typescript, rust]`, `init` com `languages: ${{ matrix.language }}`, `analyze` com `category: "/language:${{ matrix.language }}"`, suíte `security-extended`, autobuild, timeout, permissões mínimas e pins por SHA inalterados; para Rust, passos condicionais com as libs de sistema do Tauri e a toolchain estável (mesmos do job `test`, pins já registrados no `actions.lock`) para o autobuild compilar o crate. Workflow CI reativado via API (`PUT /repos/ManoelVictorD/ci-guardiao/actions/workflows/446531165/enable`) antes do push, para o push disparar o CI. Nenhuma supressão, dispensa ou enfraquecimento de gate; workflow nunca é desativado para passar.
+
+Evidência: alertas #85/#86/#87 relidos ao vivo antes da correção (open, instância mais recente em commit antigo `d2835ac`, categoria `/language:rust`) e estado `disabled_manually` do workflow confirmado na API; diff restrito a `.github/workflows/ci.yml` e docs; fechamento confirmado na mesma passada pelo CI verde no HEAD resultante (matriz de 3 SOs do Tauri incluída) e pela transição dos três alertas para `fixed` na API de code scanning (registro no relatório da auditoria 04:40 de 2026-12-19).
+
+| Auditor | Veredito | Evidência |
+|---|---|---|
+| AUD-01 Design/personalidade | PASSA | Sem mudança de interface neste diff; identidade própria mantida. |
+| AUD-02 Layout visual | PASSA | Sem mudança visual; baselines e QA visual existentes intactos. |
+| AUD-03 UX/responsivo | PASSA | Fluxo do usuário inalterado. |
+| AUD-04 Acessibilidade/performance | PASSA | Nenhum elemento ou budget alterado; gates mantidos. |
+| AUD-05 Front-end/console | PASSA | Nenhum código de front-end alterado; console-zero existente mantido. |
+| AUD-06 Back-end/dados/segurança | PASSA | Cobertura CodeQL completada para TS/JS e Rust e CI reativado, sem supressão. |
+| AUD-07 Full stack | PASSA | CI completo no HEAD resultante exercita testes nos 3 SOs, build Tauri e SAST das duas linguagens. |
+| AUD-08 Arsenal aplicado | PASSA | Regras incorporadas: toda linguagem com código entra na matriz CodeQL com categoria própria; workflow desativado é falha a corrigir, nunca estado aceito. |
+| AUD-09 Cético | PASSA | Diff conferido arquivo a arquivo; alertas e estado do workflow relidos ao vivo; nenhum gate enfraquecido. |
