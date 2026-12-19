@@ -123,10 +123,11 @@ fn segredo_literal_e_mascarado_no_snippet() {
         .iter()
         .find(|f| f.rule_id == "CG-012")
         .expect("CG-012");
+    // Sem imprimir o snippet: mesmo mascarado, valor com cara de
+    // segredo não vai para log (rust/cleartext-logging).
     assert!(
         !secret.snippet.contains("ghp_"),
-        "snippet vazou o segredo: {}",
-        secret.snippet
+        "snippet vazou o segredo (valor omitido do log)"
     );
     assert!(secret.snippet.contains("***"));
 }

@@ -74,8 +74,8 @@ mod tests {
         assert!(!mask_secrets(&bearer).contains(&"b".repeat(24)));
         let pwd = "password: hunter2secreto";
         let masked = mask_secrets(pwd);
-        assert!(!masked.contains("hunter2secreto"), "{masked}");
-        assert!(masked.contains("password: ***"), "{masked}");
+        assert!(!masked.contains("hunter2secreto"), "segredo vazou após o mascaramento");
+        assert!(masked.contains("password: ***"), "máscara ausente após o mascaramento");
         // Referência a secret continua visível (não é o valor).
         let reference = "token: ${{ secrets.GITHUB_TOKEN }}";
         assert!(mask_secrets(reference).contains("secrets.GITHUB_TOKEN"));
