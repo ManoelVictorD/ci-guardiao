@@ -11,7 +11,8 @@ export default function AvisoAtualizacao() {
 
   useEffect(() => {
     let ativo = true;
-    invoke<string | null>("verificar_atualizacao")
+    Promise.resolve()
+      .then(() => invoke<string | null>("verificar_atualizacao"))
       .then((v) => {
         if (ativo) setVersao(v);
       })
@@ -32,7 +33,9 @@ export default function AvisoAtualizacao() {
         disabled={instalando}
         onClick={() => {
           setInstalando(true);
-          invoke<boolean>("instalar_atualizacao").catch(() => setInstalando(false));
+          Promise.resolve()
+            .then(() => invoke<boolean>("instalar_atualizacao"))
+            .catch(() => setInstalando(false));
         }}
       >
         {instalando ? "Instalando..." : "Instalar e reiniciar"}
