@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/ban-ts-comment -- teste ESP-14 em JS puro */
 // @ts-nocheck -- teste ESP-14 em JS puro dentro de .ts; tipos nao sao o objeto dele.
 // ESP-14 QA — resolucao integral 2026-12-21 (Manoel: "tudo integral,
 // nada pela metade"). Fecha as linhas GAP da docs/MATRIZ-TESTES.md com
