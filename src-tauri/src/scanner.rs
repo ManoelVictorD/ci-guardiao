@@ -129,6 +129,7 @@ static KNOWN_HOSTS: &[&str] = &[
     "raw.githubusercontent.com",
     "objects.githubusercontent.com",
     "api.github.com",
+    "token.actions.githubusercontent.com",
     "registry.npmjs.org",
     "pypi.org",
     "files.pythonhosted.org",
