@@ -404,8 +404,45 @@ jobs:
       - name: Instalar dependências (npm)
         run: npm ci --ignore-scripts
 
-      - name: Build Tauri (instaladores .deb/.msi/.dmg)
+      - name: Build Tauri (instaladores assinados p/ updater)
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
         run: npm run tauri -- build
+
+      # Fumaca ESP-08: abre o app empacotado de verdade neste SO e
+      # confere que ele permanece aberto (nao e so build verde).
+      - name: Fumaca do app empacotado (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y -qq xvfb
+          BIN=$(ls src-tauri/target/release/bundle/appimage/*.AppImage | head -n 1)
+          chmod +x "$BIN"
+          timeout 30 xvfb-run -a "$BIN" --appimage-extract-and-run > /tmp/smoke.log 2>&1 || test $? -eq 124
+          echo "AppImage abriu na fumaca."
+      - name: Fumaca do app empacotado (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem src-tauri/target/release/*.exe | Select-Object -First 1
+          if (-not $exe) { throw "executavel nao gerado" }
+          $proc = Start-Process $exe.FullName -PassThru
+          Start-Sleep -Seconds 20
+          if ($proc.HasExited) { throw "app fechou sozinho na fumaca (exit $($proc.ExitCode))" }
+          Stop-Process -Id $proc.Id -Force
+          echo "App Windows abriu e permaneceu aberto na fumaca."
+      - name: Fumaca do app empacotado (macOS ad-hoc)
+        if: runner.os == 'macOS'
+        run: |
+          APP=$(ls -d src-tauri/target/release/bundle/macos/*.app | head -n 1)
+          codesign --verify --verbose=2 "$APP"
+          BIN="$APP/Contents/MacOS/$(basename "$APP" .app)"
+          "$BIN" > /tmp/smoke.log 2>&1 &
+          PID=$!
+          sleep 20
+          if ! kill -0 "$PID" 2>/dev/null; then echo "app fechou sozinho na fumaca:"; cat /tmp/smoke.log; exit 1; fi
+          kill "$PID" || true
+          echo "App macOS (ad-hoc) abriu e permaneceu aberto na fumaca."
 
       - name: Upload dos instaladores
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

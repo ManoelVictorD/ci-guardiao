@@ -34,6 +34,7 @@ workflows:
         - 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02'
         - 'anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56'
         - 'dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1'
+        - 'sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab'
     '.github/workflows/secret-scan.yml':
         - 'actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803'
         - 'trufflesecurity/trufflehog@4ef51f69ca6347aaa76a5e64a87eac9c0c909f71'
@@ -43,6 +44,11 @@ workflows:
         - 'actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020'
         - 'dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31'
 dependencies:
+    'sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab':
+        ref: 'v4.1.4'
+        commit: 'sha1-881c63bd87e38389154debd8331404ce7ca8a3ab'
+        owner_id: 71096353
+        repo_id: 351211695
     'SocketDev/action@ba6de6cc0565af1f42295590380973573297e31f':
         ref: 'v1.3.2'
         commit: 'sha1-ba6de6cc0565af1f42295590380973573297e31f'

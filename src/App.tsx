@@ -1,3 +1,4 @@
+import AvisoAtualizacao from "./components/AvisoAtualizacao";
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useState } from "react";
 import FindingsList from "./components/FindingsList";
@@ -194,6 +195,7 @@ export default function App() {
 
   return (
     <div className="app">
+      <AvisoAtualizacao />
       <header className="app-header">
         <svg
           className="logo"

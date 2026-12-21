@@ -1,1 +1,13 @@
-{"$schema":"https://schema.tauri.app/config/2/capabilities","description":"Capabilities mínimas: só o núcleo da janela. A varredura, a correção e a geração de exemplos rodam no núcleo Rust e acessam o disco diretamente — o front-end não recebe acesso a arquivos nem a rede.","identifier":"default","permissions":["core:default"],"windows":["main"]}
+{
+  "$schema": "https://schema.tauri.app/config/2/capabilities",
+  "description": "Capabilities minimas por janela (A161): so a janela main, so o nucleo e o updater/process necessarios a atualizacao assinada. Sem acesso a arquivos, rede, shell ou dialog pelo front-end: tudo passa pelos comandos Rust validados.",
+  "identifier": "default",
+  "permissions": [
+    "core:default",
+    "updater:default",
+    "process:allow-restart"
+  ],
+  "windows": [
+    "main"
+  ]
+}
