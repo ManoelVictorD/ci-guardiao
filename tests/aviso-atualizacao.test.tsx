@@ -16,7 +16,7 @@ describe("aviso de atualizacao assinada (ESP-08)", () => {
     mockInvoke.mockResolvedValue(null);
     const { container } = render(<AvisoAtualizacao />);
     await waitFor(() => expect(mockInvoke).toHaveBeenCalledWith("verificar_atualizacao"));
-    expect(container).toBeEmptyDOMElement();
+    expect(container.innerHTML).toBe("");
   });
 
   it("com versao nova, mostra e instala so apos clique", async () => {
@@ -25,7 +25,7 @@ describe("aviso de atualizacao assinada (ESP-08)", () => {
     );
     render(<AvisoAtualizacao />);
     const botao = await screen.findByRole("button", { name: /Instalar e reiniciar/ });
-    expect(screen.getByText(/Atualização 2\.0\.0 disponível/)).toBeInTheDocument();
+    expect(screen.getByText(/Atualização 2\.0\.0 disponível/)).toBeTruthy();
     expect(mockInvoke).not.toHaveBeenCalledWith("instalar_atualizacao");
     fireEvent.click(botao);
     await waitFor(() => expect(mockInvoke).toHaveBeenCalledWith("instalar_atualizacao"));
@@ -35,6 +35,6 @@ describe("aviso de atualizacao assinada (ESP-08)", () => {
     mockInvoke.mockRejectedValue(new Error("sem rede"));
     const { container } = render(<AvisoAtualizacao />);
     await waitFor(() => expect(mockInvoke).toHaveBeenCalled());
-    expect(container).toBeEmptyDOMElement();
+    expect(container.innerHTML).toBe("");
   });
 });
