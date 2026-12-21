@@ -21,7 +21,7 @@ critério seria NÃO PASSA do próprio especialista.
 | ESP-11 segurança ofensiva | PASSA — método/critério/evidência na seção abaixo |
 | ESP-12 defensiva/AppSec | PASSA — método/critério/evidência na seção abaixo |
 | ESP-13 privacidade/LGPD/governança IA | PASSA — método/critério/evidência na seção abaixo |
-| ESP-14 QA/testes | PASSA — método/critério/evidência na seção abaixo |
+| ESP-14 QA/testes | PASSA — método/critério/evidência na seção abaixo | resolução ESP-14 2026-12-21: 19 linhas GAP da MATRIZ-TESTES fechadas (13 teste novo no CI, 5 evidência existente citada, 1 N/A por superfície); matriz sem GAP.
 | ESP-15 performance | PASSA — método/critério/evidência na seção abaixo |
 | ESP-16 acessibilidade | PASSA — método/critério/evidência na seção abaixo |
 | ESP-17 código limpo | PASSA — método/critério/evidência na seção abaixo |
@@ -108,7 +108,7 @@ Matriz disciplina × repo zerada: A/V = aplicado nesta elevação e/ou verificad
 | ESP-05 Back-end/API | N/A | sem superfície de back-end/api neste repo |
 | ESP-06 Dados/BI | A/V | docs/DICIONARIO-DE-DADOS.md + frescor executável |
 | ESP-07 Mobile/PWA | A/V | breakpoint, safe-area, viewport-fit, alvo 44px, manifest/SW quando PWA |
-| ESP-08 Desktop | A/V | docs/DESKTOP.md, safeStorage/instância única/release conforme molde |
+| ESP-08 desktop | PASSA — método/critério/evidência na seção abaixo |
 | ESP-09 IoT/embarcados | N/A | sem superfície de iot/embarcados neste repo |
 | ESP-10 Cloud/SRE | A/V | concurrency cancel-in-progress, docs/SLO.md, uptime |
 | ESP-11 Ofensiva | A/V | THREAT-MODEL + testes adversariais/fuzz existentes |
@@ -184,8 +184,6 @@ Evidência: alertas relidos ao vivo antes (open, commit antigo `d2835ac`) e `dis
 | AUD-09 Cético | PASSA | Diff, alertas e workflow conferidos ao vivo; nada enfraquecido. |
 
 Adendo Frente F (mesma passada): alerta novo #88 (`js/file-system-race` em `scripts/format-check.mjs`, TOCTOU `statSync` → `readFileSync`) aberto pela primeira análise JS após reativar o CI, corrigido sem supressão com `Dirent`, symlink não seguido e leitura por descritor; script verde local (56 arquivos). AUD-06/AUD-09 PASSA nesta ocorrência.
-
-| ESP-08 | Desktop | PASSA no gratuito integral; NÃO PASSA só no pago nomeado | Instância única, updater Tauri com assinatura minisign verificada pelo plugin (chave pública no config, privada só como secret do Actions), capabilities mínimas só da janela main (A161), CSP fechada, matriz Windows/macOS/Linux com build e fumaça no CI, release com SHA256SUMS + cosign keyless verificado + SBOM por SO e macOS ad-hoc, tudo aplicado e verificado em 2026-12-21; impossível sem pagar, nomeado com fonte em `docs/DESKTOP.md`: Authenticode Windows (certificado pago; rota gratuita SignPath Foundation exige aplicação do mantenedor) e Developer ID + notarização macOS (Apple Developer Program, US$ 99/ano) |
 
 ## Resolução integral ESP-08 em 2026-12-21
 
