@@ -1,6 +1,6 @@
-# Produto — CI Guardião
+# Produto - CI Guardião
 
-Auditoria local de workflows GitHub Actions em pt-BR, com correção em 1 clique — nada sai da sua máquina.
+Auditoria local de workflows GitHub Actions em pt-BR, com correção em 1 clique - nada sai da sua máquina.
 
 ## Persona
 Quem sente a dor que este projeto resolve, no contexto de uso real
@@ -73,7 +73,7 @@ perguntas funcional e disfuncional for aplicado a amostra real.
 | Nota de segurança de 0 a 100 com contagem por severidade | Desempenho | Dá régua de progresso entre uma varredura e outra |
 | Corrigir tudo de uma vez, da última linha para a primeira | Atrativa | Fecha a lista inteira sem quebrar número de linha no caminho |
 | Exemplo vulnerável embutido para testar sem repositório à mão | Atrativa | Mostra o valor antes de apontar para o código de verdade |
-| Histórico local das últimas varreduras | Indiferente para a maioria | Ajuda a lembrar, mas a nota atual é o que decide |
+| Histórico local das últimas varreduras | Indiferente | Ajuda a lembrar, mas a nota atual é o que decide |
 | Conta em nuvem com sincronização de relatórios | Reversa | Cria cópia remota de achado de segurança e conta para proteger, contra a proposta local |
 | Trecho de workflow exibido sem mascarar valor com cara de segredo | Reversa | A tela da auditoria viraria o vazamento que ela deveria evitar |
 
