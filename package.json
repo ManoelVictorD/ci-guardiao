@@ -23,6 +23,7 @@
     "eslint-plugin-react-hooks": "7.0.1",
     "globals": "16.5.0",
     "jsdom": "27.4.0",
+    "knip": "6.57.0",
     "playwright-core": "1.65.2",
     "pngjs": "7.0.0",
     "typescript": "5.9.3",
@@ -49,7 +50,8 @@
     "test:performance": "node scripts/performance-budget.mjs",
     "test:qa-visual": "node scripts/qa-visual.mjs",
     "teclado-check": "node scripts/teclado-check.mjs",
-    "format-check": "node scripts/format-check.mjs"
+    "format-check": "node scripts/format-check.mjs",
+    "knip": "knip"
   },
   "type": "module",
   "version": "1.0.0"

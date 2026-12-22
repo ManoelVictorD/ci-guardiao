@@ -194,3 +194,13 @@ Windows/macOS/Linux com fumaça, release com SHA256SUMS, cosign
 keyless verificado, SBOM por SO e macOS ad-hoc. Resta só o
 impossível sem pagar, nomeado com fonte em `docs/DESKTOP.md`:
 Authenticode e notarização.
+
+## 2026-12-22 frente G (ESP-19 release/supply chain + ESP-17 higiene)
+
+- SECURITY.md: tabela de versões suportadas coerente com a versão real
+  (1.0.0, tag v1.0.0), canal de reporte e prazo de resposta conferidos, política
+  de release imutável registrada (tag nunca reescrita, correção em
+  versão nova, SBOM + SHA256SUMS + atestação de proveniência).
+- release.yml: removido o fallback com sobrescrita de artefato
+  publicado; release existente faz o workflow falhar.
+- ESP-17: gate Knip 6.57.0 no CI (npm run knip apos npm ci), knip.json com entry de scripts e testes; baseline 2026-12-22 sem arquivo ou export morto; excecoes nomeadas: @tauri-apps/plugin-process e @tauri-apps/plugin-updater sao o par JS dos plugins Rust de mesmo nome e versao travada no Cargo.toml, usados pelo lado Rust via invoke, e axe-core, playwright-core e pngjs sao carregados de forma dinamica pelos scripts de QA visual.

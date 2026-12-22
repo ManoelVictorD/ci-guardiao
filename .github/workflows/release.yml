@@ -127,6 +127,7 @@ jobs:
           cd artefatos
           ARQUIVOS=$(find . -type f | sort)
           echo "$ARQUIVOS"
+          # Release imutavel (ESP-19): sem --clobber; se a release da tag
+          # ja existir, o passo falha e a correcao sai em versao nova.
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
-            --title "$TAG" --generate-notes $ARQUIVOS || \
-          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" $ARQUIVOS --clobber
+            --title "$TAG" --generate-notes $ARQUIVOS
