@@ -50,6 +50,8 @@ jobs:
           node-version: '24.24.0'
           cache: npm
 
+      - name: Lint de design (A160, tokens)
+        run: npm run design-lint
       - name: Setup Rust estável
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
