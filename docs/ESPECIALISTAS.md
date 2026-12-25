@@ -204,3 +204,45 @@ Authenticode e notarização.
 - release.yml: removido o fallback com sobrescrita de artefato
   publicado; release existente faz o workflow falhar.
 - ESP-17: gate Knip 6.57.0 no CI (npm run knip apos npm ci), knip.json com entry de scripts e testes; baseline 2026-12-22 sem arquivo ou export morto; excecoes nomeadas: @tauri-apps/plugin-process e @tauri-apps/plugin-updater sao o par JS dos plugins Rust de mesmo nome e versao travada no Cargo.toml, usados pelo lado Rust via invoke, e axe-core, playwright-core e pngjs sao carregados de forma dinamica pelos scripts de QA visual.
+
+## Passada ESP-08 a ESP-14 de 2026-12-25 (baseline A175)
+
+HEAD base conferido ao vivo antes da aplicação:
+`a1d003b8a173b8532273d10168d85da9717ffb3b`. Produto: auditoria local de workflows do GitHub Actions, aplicativo desktop Tauri com correção em um clique. N/A só por superfície
+inexistente nomeada na própria linha; nenhum repositório pulado.
+
+| Disciplina | Veredito | Decisão e evidência |
+|---|---|---|
+| ESP-08 | PASSA | aplicativo desktop Tauri sem abertura externa: nenhuma capability de shell ou opener concedida ao front-end e CSP com connect-src 'none'; abrir destino externo não é superfície exposta |
+| ESP-09 | N/A | sem firmware, dispositivo ou produto IoT |
+| ESP-10 | PASSA | seção de comando de incidente acrescentada em INCIDENT-RESPONSE.md |
+| ESP-11 | N/A | sem servidor HTTP próprio, host virtual, link absoluto gerado, cache compartilhado ou redefinição de senha; asset.localhost é o protocolo interno do Tauri, não host vindo de requisição |
+| ESP-12 | PASSA | linha de base por ajuste registrada nesta seção e conferida contra src-tauri/tauri.conf.json, capabilities e src/App.tsx |
+| ESP-13 | PASSA | PRIVACY.md ganhou direitos do art. 18, canal, gratuidade e registro; histórico local e relatório mascarado nomeados |
+| ESP-14 | PASSA | tests/tabela-decisao-esp14.test.ts executa 8/8 colunas viáveis de filterFindings e countsBySeverity |
+
+Referências: ESP-08 Electron, abertura externa validada só para
+protocolo e destino nomeados. ESP-09 ETSI EN 303 645, item 5.2,
+política pública de divulgação de vulnerabilidade de IoT. ESP-10
+Google SRE Workbook, comando de incidente com papéis nomeados.
+ESP-11 OWASP WSTG-INPV-17, injeção no cabeçalho Host. ESP-12 NIST
+SSDF PW.9, configuração segura por padrão. ESP-13 LGPD art. 18,
+direitos do titular sem custo. ESP-14 ISTQB, item 4.2.3, tabela de
+decisão com cobertura medida pelas colunas viáveis.
+
+### Linha de base de configuração segura por padrão (ESP-12)
+
+Conferida contra o código neste HEAD. Ajuste que sair desta linha
+exige atualizar esta tabela na mesma passada.
+
+| Ajuste | Valor padrão neste produto | Por que é o padrão seguro |
+|---|---|---|
+| Capacidades do desktop | capabilities/default.json concede só core, updater e process:allow-restart à janela main, sem arquivos, rede, shell ou diálogo pelo front-end | a interface só alcança o que os comandos Rust validados expõem |
+| Rede e embutimento | CSP do Tauri com connect-src 'none', object-src 'none', form-action 'none' e frame-ancestors 'none' | sem rede, sem objeto e sem embutimento |
+| Estilo | style-src 'self' com 'unsafe-inline' registrado como ajuste conhecido da interface | exceção só de estilo, sem liberar script; fica nomeada para não virar folga silenciosa |
+| Atualização | updater com endpoint https nas Releases do próprio repositório e chave pública minisign declarada | atualização só da fonte nomeada e assinada |
+| Histórico local | no máximo 10 auditorias, com validação de forma na leitura | entrada adulterada é descartada, não quebra a abertura |
+
+### Tabela de decisão (ESP-14)
+
+filterFindings e countsBySeverity em src/lib/report.ts: condições filtro de severidade ausente, filtro com achado correspondente, filtro sem correspondente e contagem por severidade com relatório vazio ou cheio. Colunas viáveis exercidas: 8 de 8 (todas as severidades, cada filtro isolado, filtro sem resultado, contagem zerada, contagem mista e relatório sem achados). Cobertura medida: 8/8 colunas executadas em tests/tabela-decisao-esp14.test.ts.
