@@ -44,25 +44,39 @@
 
 ## Comando de incidente (ESP-10, 2026-12-25)
 
-Referência: Google SRE Workbook, capítulo de gestão de incidentes.
-Vale para o incidente típico deste produto: regra marcando workflow seguro como crítico ou o contrário, correção em um clique quebrando o workflow da pessoa, atualização desktop adulterada ou segredo aparecendo em relatório.
+O Guardião audita workflows do GitHub Actions no aparelho de quem
+usa, sem mandar código para fora. Incidente é o veredito dele
+falhar justamente onde importa: deixar passar workflow malicioso
+que rouba segredo, como nas ondas GhostAction e wfx-loot, ou a
+correção em um clique quebrar o workflow de quem confiou.
 
-| Papel | Quem assume | Responsabilidade neste produto |
-|---|---|---|
-| Comandante do incidente | Manoel Victor Duarte, mantenedor | Abre o incidente, classifica a gravidade, decide conter, corrigir ou tirar do ar e declara o encerramento |
-| Operações | Manoel Victor Duarte, em turno separado do comando | Executa a contenção e a correção, roda os testes e confere o resultado ao vivo |
-| Comunicação | Manoel Victor Duarte, em turno separado da operação | Avisa quem usa pelo canal do SECURITY.md e pelo registro público do repositório, dizendo o que houve, o que já foi feito e o que a pessoa deve fazer |
+Sinais de abertura: relato pelo e-mail do `SECURITY.md` com
+workflow real que passou limpo sendo perigoso, achado de falso
+positivo que bloqueia repositório legítimo em escala, ou
+capacidade do Tauri concedida além do necessário em
+`src-tauri/tauri.conf.json`. O limiar é um caso reproduzível com
+fixture: se o workflow perigoso entra em `fixtures/` e o Guardião
+não aponta, o incidente está declarado.
 
-Como é uma pessoa só, os três papéis nunca são exercidos ao mesmo
-tempo: primeiro o comando decide e registra, depois a operação
-executa, depois a comunicação avisa. Se outra pessoa entrar no
-projeto, cada papel passa a ter nome próprio nesta tabela antes de
-qualquer incidente.
+Papéis nomeados, exercidos em sequência por Manoel Victor Duarte:
 
-Documento vivo do estado: enquanto o incidente estiver aberto, o
-comandante mantém uma única nota datada no repositório, com hora de
-abertura, fato confirmado na fonte, gravidade, decisão tomada,
-próxima ação e hora da próxima atualização. Alerta de ferramenta não
-abre incidente sozinho: o fato é confirmado na fonte antes de
-qualquer comunicação. O encerramento exige correção publicada,
-conferência ao vivo e registro de causa e prevenção nova, se houver.
+- Comandante: decide se a regra defeituosa sai em correção
+  imediata ou se a versão afetada é desaconselhada nas Releases
+  até corrigir.
+- Operações: reproduz com a fixture, corrige a regra no núcleo
+  Rust ou na interface, roda clippy, testes Rust e Vitest nos três
+  sistemas da matriz e gera instaladores novos.
+- Comunicação: avisa no repositório qual padrão escapava, como
+  conferir manualmente enquanto a correção não chega e quais
+  versões estavam afetadas, sem publicar segredo de ninguém.
+
+Contenção pelo desenho: o front-end não tem capability de shell
+nem de opener e a CSP usa `connect-src 'none'`, então o aplicativo
+não abre destino externo nem vaza o que leu. Reversão é voltar à
+release anterior, pois o histórico de auditorias e o relatório
+mascarado ficam locais.
+
+Documento vivo: nota datada única no repositório com o caso
+reproduzido, decisão, próxima ação e hora da próxima atualização.
+Encerra com a fixture perigosa reprovada pelo Guardião, matriz de
+sistemas verde e instalador novo publicado.
