@@ -246,3 +246,27 @@ exige atualizar esta tabela na mesma passada.
 ### Tabela de decisão (ESP-14)
 
 filterFindings e countsBySeverity em src/lib/report.ts: condições filtro de severidade ausente, filtro com achado correspondente, filtro sem correspondente e contagem por severidade com relatório vazio ou cheio. Colunas viáveis exercidas: 8 de 8 (todas as severidades, cada filtro isolado, filtro sem resultado, contagem zerada, contagem mista e relatório sem achados). Cobertura medida: 8/8 colunas executadas em tests/tabela-decisao-esp14.test.ts.
+
+## ESP-15 a ESP-21 (2026-12-27)
+
+- ESP-15 N/A: o veredito sobre o pipeline é texto, selo e forma na
+  própria página. Sem imagem de conteúdo em raster, não existe
+  candidato de largura para `srcset` e inventar um mentiria o tamanho.
+- ESP-16 PASSA, reforçado nesta passada: página única, e o título
+  deixou de ser só o nome do produto para dizer o que a pessoa faz
+  ali, conferir a segurança do pipeline de CI.
+- ESP-17 PASSA: varredura de captura vazia ou só com comentário no
+  código todo, incluindo `scripts/`. Nenhuma captura vazia restou; as
+  comentadas já nomeavam o motivo, como o histórico que é conveniência
+  e a demo sem rede que fica sem aviso de atualização.
+- ESP-18 PASSA, criado nesta passada: `.env.example` documenta
+  `QA_VIEWPORTS`, as variáveis de navegador da QA e `ESP14_ROOT`,
+  todas opcionais e sem valor real. O produto não lê nenhuma.
+- ESP-19 PASSA, já existia e foi conferido: `dependency-review` no
+  `ci.yml`, somente em pull request, action por SHA completo e
+  `fail-on-severity: high`.
+- ESP-20 PASSA: `docs/SLO.md` diz quando chamar pessoa, ferramenta
+  fora do ar confirmada ou veredito vazio para pipeline com problema.
+- ESP-21 N/A: a leitura do YAML é regra determinística sobre o
+  pipeline colado, sem modelo treinado. Não há esquema de treino nem
+  de serviço para validar um contra o outro.
