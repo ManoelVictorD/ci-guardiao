@@ -1,0 +1,18 @@
+# Aceite datado de advisory sem correção alcançável (2026-12-27).
+#
+# RUSTSEC-2026-0724, publicado em 2026-12-26: mensagem com campo de
+# cabeçalho desconhecido pode cortar o programa do D-Bus no zbus
+# abaixo de 6.9.0, severidade média 5.5, impacto de disponibilidade
+# local no barramento de sessão. Aqui o zbus 5.19.0 entra só pelo
+# tauri-plugin-single-instance 2.5.5 no Linux, que pede zbus ^5.9;
+# nenhuma versão publicada do plugin aceita o zbus 6.9 corrigido, e
+# não há correção na linha 5.x. Sem o plugin, perde-se a trava de
+# instância única; com ele, a exposição é um par local do mesmo
+# usuário no barramento de sessão derrubando a conexão D-Bus do app,
+# sem leitura de dado e sem execução de código.
+#
+# Revisitar a cada atualização do tauri-plugin-single-instance e
+# remover este aceite assim que o plugin aceitar zbus >= 6.9.0.
+# Qualquer outra vulnerabilidade continua bloqueando o CI.
+[advisories]
+ignore = ["RUSTSEC-2026-0724"]

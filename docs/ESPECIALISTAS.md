@@ -270,3 +270,11 @@ filterFindings e countsBySeverity em src/lib/report.ts: condições filtro de se
 - ESP-21 N/A: a leitura do YAML é regra determinística sobre o
   pipeline colado, sem modelo treinado. Não há esquema de treino nem
   de serviço para validar um contra o outro.
+- Correção de CI na mesma passada (2026-12-27): o `cargo audit`
+  reprovou por advisory novo, RUSTSEC-2026-0724 de 2026-12-26, no
+  zbus 5.19.0 que entra só pelo plugin de instância única no Linux.
+  A correção mora no zbus 6.9.0 e o plugin publicado pede zbus ^5.9,
+  sem versão que aceite a linha corrigida. O aceite ficou datado e
+  justificado em `src-tauri/.cargo/audit.toml`, com exposição local
+  de disponibilidade nomeada e gatilho de revisão a cada atualização
+  do plugin. Nenhuma outra vulnerabilidade foi liberada.
