@@ -21,7 +21,7 @@ path = "src/main.rs"
 # verificado em crates.io em 2026-12-09; o bump 2.12.0 → 2.13.0 traz
 # gtk 0.19 / glib 0.22, que corrige GHSA-wrw7-89jp-8q8g — glib 0.18.5
 # não tinha correção resolvível).
-tauri-build = { version = "=2.8.0", features = [] }
+tauri-build = { version = "=2.8.1", features = [] }
 
 [dependencies]
 tauri = { version = "=2.13.0", features = [] }
